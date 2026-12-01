@@ -14,7 +14,8 @@ the other profiles and an independent shared-tooling snapshot.
 - Copyable files need neutral names, conventional `src`/`tests`, no machine
   paths, no repo-only assumptions.
 - Bootstrap scripts stay idempotent, convergent, and cautious with unmanaged
-  files.
+  files. They target a fresh machine or a rerun on one the current version set
+  up, and carry no migration from an earlier version.
 
 ## Commands
 
@@ -36,7 +37,7 @@ activation for runtime selection, with shims disabled; macOS keeps native
 runtime paths without activation. Measure startup and repeated prompt latency
 when changing shell integration. For workstation changes, read
 `extras/workstation/README.md` and test the generated configuration, including
-startup from a parent environment with stale shims.
+startup from a parent environment with inherited mise shims.
 
 ## CI
 
@@ -53,12 +54,12 @@ jactionlint's default profile, then parses them. Each must run
 triggers and pull-request cancellation, use hardened checkout and immutable
 action pins, and ship CODEOWNERS plus host-setting and pull-request guidance.
 `testers/ts/tests/quality-workflow.test.ts` covers the TypeScript workflow's
-dependency install and Stryker cache steps.
+dependency install step.
 
 ## Editing
 
-- Record a catalog-wide proposal that is not worth its churn yet in
-  `docs/IDEAS.md`.
+- Record a catalog-wide proposal that is not worth its churn yet, or a proposal
+  that waits on an upstream change, in `docs/IDEAS.md`.
 - Root files and `.config/mise/`: repo maintenance.
 - `shared/`, `Mise/`, and stack folders are copyable templates.
 - Template ignore, attribute, and allowlist files carry broad, generally useful
@@ -73,9 +74,8 @@ dependency install and Stryker cache steps.
 - `standards.manifest.toml` is the profile source of truth. Add or remove
   tested profiles there. The root monorepo discovers `testers/*`; keep the
   drift checker proving that every discovered fixture is declared and every
-  declaration has a fixture. Keep declared mirror paths byte-for-byte aligned,
-  refresh affected fixture lockfiles, then run `mise run standards:drift`
-  before handoff.
+  declaration has a fixture. Keep declared mirror paths byte-for-byte aligned
+  and refresh affected fixture lockfiles.
 - Fixtures prove install, format, lint/static analysis, and tests. Keep them
   tiny, not example apps.
 - Commit the root `.config/mise/mise.lock` and deterministic tester

@@ -98,20 +98,11 @@ cp shared/.gitignore /path/to/project/.gitignore
 
 ### 2. Add the mise tasks
 
-Copy the mise configuration into its conventional location:
-
-```text
-Mise/config.toml    -> .config/mise/config.toml
-Mise/tasks/hygiene  -> .config/mise/tasks/hygiene
-Mise/conf.d/*.toml  -> .config/mise/conf.d/
-```
-
-Keep only the language fragments from `conf.d` that the project uses. For
-example, a Python and TypeScript project would retain `20-python.toml` and
-`20-ts.toml`.
-
-[mise usage](Mise/README.md) gives the minimum mise release for the copied
-configuration and its fragments, and the reasons for it.
+Copy the mise configuration into `.config/mise/` as
+[mise usage](Mise/README.md) describes; it also gives the minimum mise release
+and the reasons for it. Keep only the language fragments from `conf.d` that the
+project uses. For example, a Python and TypeScript project would retain
+`20-python.toml` and `20-ts.toml`.
 
 ### 3. Choose the profiles
 
@@ -179,10 +170,6 @@ different release profiles, and narrower public API gates. Existing projects
 should adopt strict checks through reviewed suppressions or CI ratchets. Do not
 broadly disable rules only to get a green build.
 
-The aggregate mise tasks use marker files so the defaults remain copyable.
-Monorepos and mixed-tooling repositories should replace this generic dispatcher
-with explicit project-specific task dependencies or narrower markers.
-
 ### 5. Verify the copied baseline
 
 1. Remove language task files that do not apply.
@@ -199,42 +186,18 @@ with explicit project-specific task dependencies or narrower markers.
 The personal bootstrap scripts are at
 `extras/workstation/macbook-setup.sh` and
 `extras/workstation/wsl-setup.sh`. Read the relevant script before you run it
-directly on the target machine. They install host tools through native
-installers. WSL also provisions Node through mise and enables cached interactive
-runtime switching; macOS keeps native runtime paths without mise activation.
-Project tasks work without interactive activation or shims. See the
-[workstation guide](extras/workstation/README.md) for shell defaults and maintenance.
+directly on the target machine. The
+[workstation guide](extras/workstation/README.md) describes how they install
+host tools, their shell defaults, and maintenance.
 
 ## Use Mise for Development and CI
 
 Developers, agents, and CI use the same tasks. [mise usage](Mise/README.md)
-states what earns a task and how every other command runs.
+lists the project entrypoints and states what earns a task, what the aggregate
+gate and `hygiene` check, and how every other command runs.
 
-```sh
-mise install
-mise run fmt
-mise run fmt:check
-mise run lint
-mise run test
-mise run standards
-mise run standards:check
-mise run secrets
-mise run sbom
-```
-
-`mise run standards` applies each detected language's safe autofixes.
-`mise run standards:check` runs the
-CI-grade aggregate gate, scans for secrets with the shared `.gitleaks.toml`,
-and runs `hygiene`. `hygiene` prints the tree's size by category and rejects
-history directories, leftover, versioned, or dated file names, handoff notes,
-and references to undefined tasks. Adapt its constants and add language-aware
-project rules at the end of its checks.
-
-This catalog has no CI of its own: every gate runs locally before push. Use
-targeted gates for routine catalog maintenance and the aggregate gate for
-cross-cutting validation.
-
-The Rust, TypeScript, C#, Python, and Swift profiles each contain a copyable
+This catalog has no CI of its own: every gate runs locally before push. The
+Rust, TypeScript, C#, Python, and Swift profiles each contain a copyable
 workflow for downstream projects. Those run automatically for pull requests,
 merge-queue groups, and pushes to `main`, and also support manual dispatch.
 All the workflows use the same locked command surface and pin one locally
@@ -253,11 +216,12 @@ owner. Committed YAML cannot configure these host settings. Expensive
 project-specific integration or deployment checks may remain separate, but
 they do not replace the fast, static, deterministic gate.
 
-`mise run sbom` writes an optional CycloneDX JSON SBOM under `sbom/`. Set
-`SYFT_SOURCE_NAME` and `SYFT_SOURCE_VERSION` when its release metadata should
-differ from the directory name and default `0.0.0` version.
-
 ## Maintain the Catalog
+
+The [agent guide](AGENTS.md) owns the rules for changing the catalog: which
+fixture gate, drift check, or aggregate gate a change needs, and how to add or
+change a profile. The rest of this section describes the machinery those rules
+rely on.
 
 The repository root requires mise `2026.11.1` or newer, the highest fixture
 floor, which the fixtures' format 4 lockfiles set. The root gate runs every
@@ -266,24 +230,9 @@ run from the monorepo root. The root `.config/mise/mise.lock` pins jactionlint,
 gitleaks, Python, and the root Markdown and Shell tools. `bun.lock` pins the
 Markdown JavaScript dependencies.
 
-Before you hand off a change, check each surface that changed. For a changed
-profile, read its `tester` and `task_prefix` from `standards.manifest.toml` and
-run:
-
-```sh
-mise run //<tester>:<task-prefix>:standards:check
-```
-
-These fixture gates include audits, proof, package checks, and slower quality
-checks. When you change a template, update its fixture and refresh the affected
-lockfiles. This keeps the copied layout proven.
-
-Run `mise run standards:drift` after you change a template, shared task,
-manifest entry, or fixture configuration. For other root files, run the closest
-root check. For example, use `mise run md:standards:check` for Markdown.
-
-Use `mise run standards:check` when explicitly requested and after changes to shared or aggregate infrastructure that can
-affect unrelated fixtures. The aggregate gate first scans for secrets and runs
+A fixture gate, `mise run //<tester>:<task-prefix>:standards:check`, includes
+audits, proof, package checks, and slower quality checks. The aggregate
+`mise run standards:check` gate first scans for secrets and runs
 `hygiene`, before fixture tests write temporary probe files into the tree. It
 then validates the TypeScript ESLint and Prettier secondary workflow, checks
 drift, Markdown, and Shell, and runs every tester fixture, in parallel.
@@ -309,11 +258,3 @@ profile, which adds security and policy rules to the correctness checks, honors
 no jactionlint ignore comment, and fails on a finding of any level. It then parses the downstream YAML to enforce the
 workflow, Code Owners, host-setting, and pull-request contracts. Fixture source
 and tests outside the declared mirrors stay small.
-
-When adding or changing a profile:
-
-1. Update `standards.manifest.toml`.
-2. Add or update the matching `testers/<profile>` fixture.
-3. Keep every declared mirror path byte-for-byte aligned.
-4. Refresh the affected fixture lockfiles.
-5. Run `mise run standards:drift` and the affected fixture gate.
