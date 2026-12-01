@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +30,6 @@ def run_checker(
     report: str,
     *,
     floor: str = "0",
-    checker: Path = CHECKER,
 ) -> subprocess.CompletedProcess[str]:
     """Run the score checker through Python's isolated mode."""
     mutants = root / "mutants"
@@ -39,7 +37,7 @@ def run_checker(
     (mutants / "mutmut-cicd-stats.json").write_text(report, encoding="utf-8")
     (root / ".mutmut-floor").write_text(floor, encoding="utf-8")
     return subprocess.run(  # noqa: S603 -- the interpreter and checker are test-owned paths
-        [sys.executable, "-I", str(checker)],
+        [sys.executable, "-I", str(CHECKER)],
         cwd=root,
         check=False,
         capture_output=True,
@@ -76,16 +74,6 @@ def test_surviving_mutant_is_execution_evidence_but_scores_zero(tmp_path: Path) 
     assert "Ratchet floor candidate: 0" in bootstrap.stdout
     assert ratcheted.returncode != 0
     assert "below the floor" in ratcheted.stderr
-
-
-def test_isolated_mode_ignores_a_sibling_json_shadow(tmp_path: Path) -> None:
-    checker = tmp_path / CHECKER.name
-    shutil.copyfile(CHECKER, checker)
-    (tmp_path / "json.py").write_text("raise RuntimeError('shadowed')\n", encoding="utf-8")
-
-    result = run_checker(tmp_path, json.dumps(valid_report()), checker=checker)
-
-    assert result.returncode == 0, result.stderr
 
 
 def test_malformed_and_inconsistent_reports_fail_closed(tmp_path: Path) -> None:

@@ -16,10 +16,10 @@ dependencies = []
 dev = [
   "bandit>=1.9.4",
   "basedpyright>=1.40.2",
-  "coverage>=7.17.5",
+  "coverage>=7.18.0",
   "deptry>=0.25.1",
-  "hypothesis>=6.170.17",
-  "mutmut>=3.8.1",
+  "hypothesis>=6.170.27",
+  "mutmut>=3.9.0",
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
   "ruff>=0.17.6",
@@ -155,10 +155,12 @@ branch = true
 source = ["project_name"]
 
 [tool.coverage.report]
+# Anchored to the start of a line: Coverage searches the source text, so an
+# unanchored pattern also excludes a block whose first line mentions it in a
+# comment or string.
 exclude_also = [
-  "if TYPE_CHECKING:",
-  "if __name__ == .__main__.:",
-  "raise NotImplementedError",
+  '^[ \t]*if __name__ == .__main__.:',
+  '^[ \t]*raise NotImplementedError',
 ]
 # Ratchet floor: raising it is normal work; lowering it is a wall edit that
 # requires human countersign.

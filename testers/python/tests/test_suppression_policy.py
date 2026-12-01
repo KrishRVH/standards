@@ -102,6 +102,40 @@ def test_broad_reasonless_and_range_suppressions_fail(tmp_path: Path) -> None:
         assert expected in result.stderr
 
 
+def test_coverage_pragma_text_outside_one_comment_fails_in_measured_source(tmp_path: Path) -> None:
+    """Coverage reads its pragmas from source text, so a string or a split comment can exclude code."""
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_text.py").write_text('TEXT = "# pragma: no cover"\n', encoding="utf-8")
+    measured = tmp_path / "src" / "project_name"
+    measured.mkdir(parents=True)
+    (measured / "accepted.py").write_text(
+        'TEXT = "# pragma: " + "no cover"\n'
+        + 'NAME = "'
+        + "é" * 40
+        + '"  # pragma: no cover -- no runtime\n'
+        + "LATER = 1  # pragma: no cover -- no runtime\n",
+        encoding="utf-8",
+    )
+
+    assert run_default_policy(tmp_path).returncode == 0
+
+    for body in (
+        'return "# pragma: no cover"',
+        "return f'#pragma no branch {flag}'",
+        'return """# PRAGMA: NO COVER"""',
+        "if flag:  # pragma: no\n        coverage_gap = flag\n    return flag",
+    ):
+        (measured / "text.py").write_text(
+            f"def text(flag: str) -> str:\n    {body}\n", encoding="utf-8"
+        )
+
+        result = run_default_policy(tmp_path)
+
+        assert result.returncode == 1
+        assert "src/project_name/text.py:2: Coverage reads this text" in result.stderr
+
+
 def test_default_scan_covers_root_files_and_prunes_only_ignored_trees(tmp_path: Path) -> None:
     """Root modules and nested first-party mutants packages stay in policy scope."""
     (tmp_path / "conftest.py").write_text("# fmt: off\n", encoding="utf-8")
@@ -144,6 +178,18 @@ def test_default_scan_fails_on_broken_python_symlink(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "linked.py: cannot inspect comments" in result.stderr
+
+
+def test_default_scan_reports_measured_source_that_does_not_decode(tmp_path: Path) -> None:
+    """Bytes the source encoding cannot decode are a finding, not a traceback."""
+    measured = tmp_path / "src" / "project_name"
+    measured.mkdir(parents=True)
+    (measured / "undecodable.py").write_bytes(b"A = 1\n" * 3 + b'B = "\xff\xfe"\n')
+
+    result = run_default_policy(tmp_path)
+
+    assert result.returncode == 1
+    assert "undecodable.py: cannot inspect comments" in result.stderr
 
 
 def test_default_scan_rejects_internal_and_external_symlinked_directories(

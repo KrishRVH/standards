@@ -7,10 +7,14 @@ import io
 import re
 import sys
 import tokenize
+from bisect import bisect_right
 from collections.abc import Iterable
+from itertools import accumulate
 from pathlib import Path
 
 DEFAULT_PATHS = (Path("."),)
+# The tree Coverage measures; pyproject.toml names its package.
+MEASURED_SOURCE = "src"
 PYTHON_SUFFIXES = frozenset({".py", ".pyi"})
 PRUNED_DIRECTORIES = frozenset(
     {
@@ -60,7 +64,7 @@ NOSEC_VALID = re.compile(
     re.IGNORECASE,
 )
 # Detect Coverage's permissive spelling, then require our canonical form.
-NO_COVER = re.compile(r"^#\s*pragma[:\s]?\s*no\s*(?:cover|branch)", re.IGNORECASE)
+NO_COVER = re.compile(r"#\s*pragma[:\s]?\s*no\s*(?:cover|branch)", re.IGNORECASE)
 NO_COVER_VALID = re.compile(
     r"^#\s*pragma\s*:\s*no\s+(?:cover|branch)\s+--\s+(?P<reason>\S.*)$",
     re.IGNORECASE,
@@ -213,15 +217,42 @@ def python_files(paths: Iterable[Path], project_root: Path) -> Iterable[Path]:
     yield from sorted(candidates)
 
 
-def file_violations(path: Path) -> list[str]:
+def unreviewable_coverage_text(
+    path: Path, source: bytes, comments: list[tokenize.TokenInfo]
+) -> list[str]:
+    """Return Coverage pragma text that one comment does not hold.
+
+    Coverage matches its pragmas against the whole source text. A string
+    literal, or a comment that the next line completes, therefore excludes
+    code without a comment that this check can hold to the reasoned form.
+    """
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(source).readline)
+    text = source.decode(encoding)
+    line_starts = list(accumulate(map(len, io.StringIO(text, newline="")), initial=0))
+    comment_spans: list[tuple[int, int]] = []
+    for token in comments:
+        start = line_starts[token.start[0] - 1] + token.start[1]
+        comment_spans.append((start, start + len(token.string)))
+    return [
+        f"{path}:{bisect_right(line_starts, match.start())}: Coverage reads this text as a "
+        + "coverage exclusion that no single comment holds; keep the pragma spelling out of "
+        + "strings and whole within one comment"
+        for match in NO_COVER.finditer(text)
+        if not any(start <= match.start() and match.end() <= end for start, end in comment_spans)
+    ]
+
+
+def file_violations(path: Path, *, measured: bool) -> list[str]:
     """Return suppression violations in one tokenizable Python file."""
     violations: list[str] = []
     try:
         source = path.read_bytes()
-        tokens = tokenize.tokenize(io.BytesIO(source).readline)
-        for token in tokens:
-            if token.type != tokenize.COMMENT:
-                continue
+        comments = [
+            token
+            for token in tokenize.tokenize(io.BytesIO(source).readline)
+            if token.type == tokenize.COMMENT
+        ]
+        for token in comments:
             # mutmut finds the first "no mutate" anywhere in a pragma comment,
             # including inside another directive's reason.
             if "# pragma:" in token.string and "no mutate" in token.string:
@@ -237,7 +268,9 @@ def file_violations(path: Path) -> list[str]:
                 violation = suppression_violation(f"#{fragment}".rstrip())
                 if violation is not None:
                     violations.append(f"{path}:{token.start[0]}:{token.start[1] + 1}: {violation}")
-    except (OSError, SyntaxError, tokenize.TokenError) as error:
+        if measured:
+            violations.extend(unreviewable_coverage_text(path, source, comments))
+    except (OSError, SyntaxError, UnicodeDecodeError, tokenize.TokenError) as error:
         violations.append(f"{path}: cannot inspect comments: {error}")
     return violations
 
@@ -248,11 +281,14 @@ def main() -> int:
     parser.add_argument("paths", nargs="*", type=Path, default=DEFAULT_PATHS)
     arguments = parser.parse_args(namespace=Arguments())
     project_root = Path.cwd()
+    measured_root = project_root / MEASURED_SOURCE
     try:
         violations = [
             violation
             for path in python_files(arguments.paths, project_root)
-            for violation in file_violations(path)
+            for violation in file_violations(
+                path, measured=path.absolute().is_relative_to(measured_root)
+            )
         ]
     except (OSError, PolicyDiscoveryError) as error:
         print(error, file=sys.stderr)

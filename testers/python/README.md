@@ -6,9 +6,9 @@ static analysis, branch coverage, wheel and source
 distribution builds, and the mutmut sweep gated by the committed
 `.mutmut-floor` ratchet.
 
-Contract tests drive the suppression policy, the mutation-report and
-Interrogate validators, and the mutation transaction lock through their real
-process boundaries. Pinned Ruff and Bandit probes prove that only mutmut's
+Contract tests drive the suppression policy, the Coverage exclusion patterns,
+the mutation-report and Interrogate validators, and the mutation transaction
+lock through their real process boundaries. Pinned Ruff and Bandit probes prove that only mutmut's
 generated root tree is excluded while nested `mutants/` source directories stay
 checked.
 

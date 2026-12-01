@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -282,4 +283,25 @@ def test_checker_failure_propagates_after_export_and_releases_the_lock(tmp_path:
     assert result.returncode == 1
     assert "No mutation floor" in result.stderr
     assert (tmp_path / "command.log").read_text(encoding="utf-8") == "run\nexport-cicd-stats\n"
+    assert not (tmp_path / ".mutmut-run.lock").exists()
+
+
+def test_score_checker_runs_isolated_from_a_sibling_module_shadow(tmp_path: Path) -> None:
+    """The runner starts the checker with -I, so a module beside it cannot shadow json."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for script in (RUNNER, RUNNER.with_name("check-mutation-score.py")):
+        shutil.copyfile(script, scripts / script.name)
+    (scripts / "json.py").write_text("raise RuntimeError('shadowed')\n", encoding="utf-8")
+    (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
+
+    result = subprocess.run(  # noqa: S603 -- the executable and arguments are test-owned constants
+        [sys.executable, "-I", str(scripts / RUNNER.name), "full"],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
     assert not (tmp_path / ".mutmut-run.lock").exists()

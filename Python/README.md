@@ -54,7 +54,13 @@ blanket-suppression bans (PGH), self-expiring noqa comments (RUF100, fixed by
 tokenizes actual comments and requires rule-specific reasons for Ruff,
 basedpyright, Bandit, coverage, and mutmut escapes; it rejects every
 formatter/import-order directive, ranged mutation exclusions, and file-level
-Ruff, Flake8, and Pyright configuration. Its no-argument scan includes
+Ruff, Flake8, and Pyright configuration. Under `src/` it also rejects Coverage
+pragma text that one comment does not hold, such as in a string literal,
+because Coverage reads its pragmas from source text. The `exclude_also`
+patterns anchor at the start of a line for the same reason, so a trailing
+comment or string that mentions one excludes nothing; a line of a multi-line
+string that starts with one still matches. The `py:suppressions` no-argument
+scan includes
 root-level `.py` and `.pyi` modules as well as packages, tests, and scripts;
 it prunes ignored dependency and generated trees without excluding a nested
 first-party `mutants/` or `vendor/` package. Python-named file symlinks remain

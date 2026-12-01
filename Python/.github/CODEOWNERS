@@ -18,3 +18,4 @@
 pyproject.toml @OWNER
 pyrightconfig.json @OWNER
 ruff.toml @OWNER
+/scripts/ @OWNER

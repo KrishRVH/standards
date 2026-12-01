@@ -66,12 +66,8 @@ descendants have stopped before removing a stale lock.
 
 ## Review and handoff
 
-For a non-trivial change, obtain an independent read-only review of tests,
-changed code, and affected contracts. Add focused reviewers when the risk or
-breadth warrants them. Verify material findings with source evidence or a
-regression test, and record unresolved design questions.
-
-Explain enforcement changes and get human approval for relaxations. Report
-the checked revision, behavior proved, commands run, and remaining findings;
-recheck affected evidence after further edits. Bots advise, gates block, and
-humans merge.
+The shared guide owns review and the handoff report. Add focused reviewers
+when the risk or breadth warrants them. Verify material findings with source
+evidence or a regression test, and record unresolved design questions.
+Explain enforcement changes and get human approval for relaxations. Recheck
+affected evidence after further edits.
