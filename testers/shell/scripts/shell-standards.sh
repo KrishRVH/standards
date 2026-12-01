@@ -28,19 +28,15 @@ project_files() {
   fi
 }
 
-first_line() {
+has_shebang() {
   local line=""
   IFS= read -r line < "$1" || :
-  printf '%s' "${line}"
-}
-
-has_shebang() {
-  [[ "$(first_line "$1")" == '#!'* ]]
+  [[ "${line}" == '#!'* ]]
 }
 
 shebang_dialect() {
-  local command
-  command="$(first_line "$1")"
+  local command=""
+  IFS= read -r command < "$1" || :
   [[ "${command}" == '#!'* ]] || return 1
   command="${command#\#!}"
 
