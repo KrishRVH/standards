@@ -1,4 +1,4 @@
-# The catalog fixtures use lockfile format 4.
+# The first mise release that reads lockfile format 4.
 min_version = "2026.11.1"
 
 [settings]
@@ -86,14 +86,7 @@ if [ -f .shellcheckrc ]; then
 fi
 
 if [ "$ran" = 0 ]; then
-  case "$task" in
-    fmt) echo "No formatter tasks detected." ;;
-    fmt:check) echo "No formatting checks detected." ;;
-    lint) echo "No lint tasks detected." ;;
-    test) echo "No test tasks detected." ;;
-    standards) echo "No standards tasks detected." ;;
-    standards:check) echo "No standards checks detected." ;;
-  esac
+  echo "No $task tasks detected."
 fi
 """
 

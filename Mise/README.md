@@ -6,8 +6,8 @@ Copy `config.toml` to `.config/mise/config.toml`, `tasks/hygiene` to
 
 The copyable configuration requires mise `2026.11.1` or newer, the first
 release that reads the catalog fixtures' format 4 lockfiles. It also relies on
-structured task references, checksum-backed HTTP tool locks, and the `hygiene`
-task's `# MISE` header from earlier releases. Generate a project lockfile with
+structured task references and the `hygiene` task's `# MISE` header from
+earlier releases. Generate a project lockfile with
 the mise release used in CI so that CI can read its format. Language fragments
 can set a higher `min_version`.
 
@@ -96,7 +96,8 @@ file task without the executable bit.
 runs the CI-grade aggregate task, the
 project's shared `.gitleaks.toml` secret scan, and `hygiene`. `sbom` writes a
 fresh CycloneDX JSON SBOM under `sbom/` for release and audit workflows;
-`SYFT_SOURCE_NAME` and `SYFT_SOURCE_VERSION` control its source metadata.
+`SYFT_SOURCE_NAME` and `SYFT_SOURCE_VERSION` override its source metadata,
+which defaults to the directory name and version `0.0.0`.
 
 Commit the lockfile generated for the chosen config layout. With this template's
 `.config/mise/config.toml` layout, mise writes `.config/mise/mise.lock`. Use
@@ -148,8 +149,7 @@ denied, and runs the tests with cargo-nextest plus the doctests. Its
 `[tools]` pin cargo-deny, cargo-machete, cargo-nextest, and cargo-mutants
 through their GitHub release binaries.
 
-The Swift task file uses the native Swift backend and requires mise 2026.9.18
-or newer. The pinned toolchain includes SwiftPM, Swift Testing, and swift-format;
+The Swift task file uses the native Swift backend. The pinned toolchain includes SwiftPM, Swift Testing, and swift-format;
 OSV-Scanner audits resolved dependencies. The gate serializes the policy check,
 release compilation, and tests under Thread Sanitizer with coverage, using
 locked dependency resolution. Read [the Swift profile](../Swift/README.md) for
