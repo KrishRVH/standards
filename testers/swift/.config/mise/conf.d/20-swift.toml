@@ -1,6 +1,3 @@
-# The native Swift backend and its distro-aware locks need at least this mise.
-min_version = "2026.9.18"
-
 [tools]
 swift = "6.4.3"
 "aqua:google/osv-scanner" = "2.7.1"

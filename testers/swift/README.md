@@ -14,8 +14,8 @@ guide's README pointer reaches the adopted guidance.
 
 ## Toolchain and gate
 
-The task fragment pins the Swift toolchain through mise's native Swift backend
-and requires mise 2026.9.18 or newer. SwiftPM, Swift Testing, and
+The task fragment pins the Swift toolchain through mise's native Swift backend.
+SwiftPM, Swift Testing, and
 [swift-format](https://github.com/swiftlang/swift-format) come with the
 toolchain, so the baseline adds no third-party package dependencies.
 Install the host prerequisites from [Swift's installation
