@@ -31,7 +31,7 @@ override when adopting the profile.
 MDX can wrap literal instructions in JSX. Keep the information in Markdown or
 literal JSX children. Put runnable JavaScript examples in fences. The checker
 parses MDX without importing its modules or evaluating its expressions.
-[Markdown example](docs/example.md) and [MDX example](content/example.mdx)
+See the [Markdown example](docs/example.md) and the [MDX example](content/example.mdx).
 
 YAML frontmatter is optional. When supplied, it must be a mapping with unique
 keys. An agent can read the visible title and section path without consulting
