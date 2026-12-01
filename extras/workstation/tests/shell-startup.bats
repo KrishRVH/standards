@@ -54,7 +54,6 @@ SHIM
     custom) extra_env+=("MISE_DATA_DIR=$data_dir") ;;
     *) ;;
   esac
-  # shellcheck disable=SC2016 # Parameters belong to the generated environment.
   run env -i HOME="$fixture" PATH="$fixture/.local/bin:/usr/bin:/bin" \
     WORKSTATION_CALLS="$fixture/calls" bash "$fixture/REFRESH"
   [[ "$status" -eq 0 ]]
@@ -141,32 +140,6 @@ SHIM
       ' -- "$fixture/path.sh"
     [[ "$status" -eq 0 ]]
   done
-}
-
-@test "WSL setup removes only its own ~/.tmux.conf shim" {
-  local fixture="$BATS_TEST_TMPDIR/tmux-shim"
-  mkdir -p "$fixture/managed" "$fixture/edited"
-  awk '
-    /^tmux_shim=/ { body = 1 }
-    body { print }
-    body && /^fi$/ { exit }
-  ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/cleanup.sh"
-  [[ -s "$fixture/cleanup.sh" ]]
-  printf '%s\n' '# >>> wsl-bootstrap managed ~/.tmux.conf >>>' 'source-file ~/.config/tmux/tmux.conf' \
-    '# <<< wsl-bootstrap managed ~/.tmux.conf <<<' > "$fixture/managed/.tmux.conf"
-  {
-    cat "$fixture/managed/.tmux.conf"
-    printf '%s\n' 'set -g mouse on'
-  } > "$fixture/edited/.tmux.conf"
-
-  # shellcheck disable=SC2016 # The child Bash expands its own parameters.
-  run bash -c 'warn() { printf "warn: %s\n" "$*"; }; for HOME in "$1/managed" "$1/edited"; do source "$1/cleanup.sh"; done' \
-    -- "$fixture"
-
-  [[ "$status" -eq 0 ]]
-  [[ ! -e "$fixture/managed/.tmux.conf" ]]
-  [[ -e "$fixture/edited/.tmux.conf" ]]
-  [[ "$output" == *"remove the wsl-bootstrap block from ~/.tmux.conf"* ]]
 }
 
 @test "WSL setup syntax-checks every generated startup file and helper" {
@@ -264,17 +237,14 @@ SHIM
       done
       source "$HOME/.bash_profile"
       [[ "$USER_SETTING" == preserved ]] || exit 3
-      loader=.bashrc
-      [[ ! -e "$HOME/.zshenv" ]] || exit 2
-      [[ ! -e "$HOME/.zprofile" ]] || exit 2
-      rm "$HOME/$loader"
-      ln -s "$HOME/.bash_profile" "$HOME/$loader"
+      rm "$HOME/.bashrc"
+      ln -s "$HOME/.bash_profile" "$HOME/.bashrc"
       if (configure_shell_environment); then exit 4; fi
-      [[ -L "$HOME/$loader" ]] || exit 5
-    ' -- "$script"
+      [[ -L "$HOME/.bashrc" ]] || exit 5
+    '
     [[ "$status" -eq 0 ]]
     [[ "$(stat -c '%a' "$fixture/.bash_profile" 2> /dev/null || stat -f '%Lp' "$fixture/.bash_profile")" == 600 ]]
-    rm -f "$fixture/.zshenv" "$fixture/.zprofile" "$fixture/.bashrc"
+    rm -f "$fixture/.bashrc"
   done
 }
 
@@ -320,7 +290,6 @@ SHIM
       first=$MANPATH
       . "$HOME/env.sh"
       [ "$MANPATH" = "$first" ] || exit 1
-      # Native Homebrew wins on macOS; the fixture prefix is used on Linux.
       [ "$MANPATH" = "$HOMEBREW_PREFIX/share/man:/custom/man:" ] || exit 2
       [ "$INFOPATH" = "$HOMEBREW_PREFIX/share/info:/custom/info:" ] || exit 3
       case "$PATH" in "$HOME/project:"*"$HOMEBREW_PREFIX/bin:"*"/usr/bin:"*) ;; *) exit 4 ;; esac
@@ -409,8 +378,7 @@ SHIM
       source "$HOME/$1"
       [[ $USER_SETTING == preserved ]]
       [[ $(grep -c config/bash/interactive.bash "$HOME/$1") == 1 ]]
-      [[ ! -e "$HOME/.zshenv" ]]
-      PATH=/stale/shims:/usr/bin:/bin bash -ec '\''
+      PATH=/usr/bin:/bin bash -ec '\''
         [[ $PATH == *"$HOME/.local/bin"* ]]
         [[ ! ${_WSL_BASH_LOADED:-} ]]
       '\''
@@ -419,6 +387,7 @@ SHIM
       [[ $BASH_ENV == /custom/env.sh ]]
     ' -- "$profile"
     [[ "$status" -eq 0 ]]
+    [[ -z "$output" ]]
   done
 }
 
@@ -430,7 +399,6 @@ SHIM
     body && /^TOOLHELP_COMPLETION$/ { exit }
     body { print }
   ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/completion.bash"
-  # shellcheck disable=SC2016 # The isolated Bash supplies completion parameters.
   run bash -c '
     source "$1"
     COMP_WORDS=(toolhelp bas); COMP_CWORD=1; _toolhelp
@@ -604,6 +572,7 @@ RC
     for tool in starship zoxide atuin; do
       [[ ! -e "$fixture/.cache/bash/$tool.bash" ]]
     done
+    [[ $script != wsl-setup.sh || ! -e "$fixture/.cache/bash/mise.bash" ]]
   done
 }
 

@@ -5,7 +5,7 @@ IFS=$'\n\t'
 # macOS CLI workspace standardizer for Apple Silicon MacBook Pros using Ghostty.
 #
 # Design goals:
-# - Idempotent: safe to run repeatedly; no duplicate shell/tmux blocks.
+# - Idempotent: safe to run repeatedly; each startup loader line is added once.
 # - Clean: no timestamped backups; no overwrite of unmanaged managed-file targets.
 # - macOS-native: Homebrew, pbcopy, BSD/macOS-compatible shell code.
 # - Fleet-friendly: continue independent steps after failures, then summarize.
@@ -65,14 +65,6 @@ warn() { printf 'warn: %s\n' "$*" >&2; }
 fatal() {
   printf 'error: %s\n' "$*" >&2
   exit 2
-}
-
-append_required_failure() {
-  REQUIRED_FAILURES[${#REQUIRED_FAILURES[@]}]="$1"
-}
-
-append_optional_failure() {
-  OPTIONAL_FAILURES[${#OPTIONAL_FAILURES[@]}]="$1"
 }
 
 register_tmp() {
@@ -165,7 +157,7 @@ step_required() {
     ok "$name"
   else
     warn "$name failed with exit code $rc; continuing where safe"
-    append_required_failure "$name"
+    REQUIRED_FAILURES+=("$name")
   fi
   return 0
 }
@@ -181,7 +173,7 @@ step_optional() {
     ok "$name"
   else
     warn "$name failed with exit code $rc; continuing"
-    append_optional_failure "$name"
+    OPTIONAL_FAILURES+=("$name")
   fi
   return 0
 }
@@ -341,24 +333,6 @@ brew_install_formulae() {
   return 0
 }
 
-read_file_mode() {
-  local path mode
-  path="$1"
-
-  if mode="$(stat -f '%Lp' "$path" 2> /dev/null)"; then
-    :
-  elif mode="$(stat -c '%a' "$path" 2> /dev/null)"; then
-    :
-  else
-    return 1
-  fi
-
-  case "$mode" in
-    '' | *[!0-7]*) return 1 ;;
-    *) printf '%s\n' "$mode" ;;
-  esac
-}
-
 atomic_install_file() {
   local src path mode dir base tmp
   src="$1"
@@ -439,52 +413,6 @@ write_managed_file() {
   atomic_install_file "$src" "$path" "$mode"
   local rc=$?
   rm -f "$src"
-  return "$rc"
-}
-
-remove_managed_block() {
-  local path begin end out existing_mode rc
-  path="$1"
-  begin="$2"
-  end="$3"
-
-  [ -e "$path" ] || [ -L "$path" ] || return 0
-  if [ -L "$path" ] || [ ! -f "$path" ]; then
-    warn "refusing to edit non-regular file: $path"
-    return 1
-  fi
-  grep -qxF -- "$begin" "$path" || return 0
-
-  existing_mode="$(read_file_mode "$path")" || {
-    warn "could not read permissions for $path"
-    return 1
-  }
-  out="$(mktemp_file)" || return 1
-  register_tmp "$out"
-
-  # Remove the managed block and trailing blank lines.
-  awk -v begin="$begin" -v end="$end" '
-    $0 == begin { if (inside) exit 1; inside = 1; next }
-    $0 == end { if (!inside) exit 1; inside = 0; next }
-    !inside { lines[++count] = $0 }
-    END {
-      if (inside) exit 1
-      while (count > 0 && lines[count] == "") count--
-      for (i = 1; i <= count; i++) print lines[i]
-    }
-  ' "$path" > "$out" || {
-    warn "could not remove a complete managed block from $path"
-    rm -f "$out"
-    return 1
-  }
-
-  if [ ! -s "$out" ]; then
-    rm -f "$out" "$path"
-    return
-  fi
-  atomic_install_file "$out" "$path" "$existing_mode"
-  rc=$?
-  rm -f "$out"
   return "$rc"
 }
 
@@ -586,10 +514,12 @@ configure_shell_environment() {
       fatal "refusing to modify non-regular shell startup file: $file"
     fi
   done
+  # Bash before 4.3 keeps the quotes of a quoted replacement; expand both from variables.
+  local quote="'" escaped_quote="'\\''"
   {
     printf '%s\n' '# >>> macbook-bootstrap managed shell environment >>>'
     # POSIX quoting preserves custom prefixes in fresh logins and child sh sessions.
-    printf "export HOMEBREW_PREFIX='%s'\n" "${HOMEBREW_PREFIX//\'/\'\\\'\'}"
+    printf "export HOMEBREW_PREFIX='%s'\n" "${HOMEBREW_PREFIX//$quote/$escaped_quote}"
     cat << 'SHELLENV'
 # Shared host environment for Bash and noninteractive tools. Builtins only.
 # Keep caller-selected tools ahead of native host fallbacks and system tools.
@@ -1018,16 +948,6 @@ ATUIN
   done
 }
 
-retire_zsh_config() {
-  # Retire only the managed Zsh configuration; preserve personal Zsh files.
-  remove_managed_block "$HOME/.zshrc" \
-    '# >>> macbook-bootstrap managed zsh loader >>>' \
-    '# <<< macbook-bootstrap managed zsh loader <<<' || return 1
-  remove_managed_block "$HOME/.config/macos-bootstrap/zshrc.zsh" \
-    '# >>> macbook-bootstrap managed zsh config >>>' \
-    '# <<< macbook-bootstrap managed zsh config <<<' || return 1
-}
-
 set_bash_login_shell() {
   local bash_path="$HOMEBREW_PREFIX/bin/bash" current_shell
   [[ -x "$bash_path" ]] || return 1
@@ -1042,7 +962,7 @@ set_bash_login_shell() {
 }
 
 configure_bash() {
-  write_bash_config && set_bash_login_shell && retire_zsh_config
+  write_bash_config && set_bash_login_shell
 }
 
 write_tmux_config() {
@@ -1050,10 +970,6 @@ write_tmux_config() {
   tmux_conf_marker="# >>> macbook-bootstrap managed tmux.conf >>>"
 
   mkdir -p "$HOME/.config/tmux" || return 1
-  # tmux reads the XDG config itself; a ~/.tmux.conf loader would load it twice.
-  remove_managed_block "$HOME/.tmux.conf" \
-    "# >>> macbook-bootstrap managed tmux loader >>>" \
-    "# <<< macbook-bootstrap managed tmux loader <<<" || return 1
 
   write_managed_file "$HOME/.config/tmux/tmux.conf" "$tmux_conf_marker" 0644 << 'TMUXCONF' || return 1
 # >>> macbook-bootstrap managed tmux.conf >>>

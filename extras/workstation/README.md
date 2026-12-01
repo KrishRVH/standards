@@ -41,9 +41,7 @@ Independent agent launchers can source `~/.config/shell/env.sh` explicitly.
 Personal shell additions belong in `~/.config/bash/local.bash`.
 The macOS bootstrap uses Homebrew Bash and native runtime paths without mise
 activation. It loads Homebrew Bash completions and the same Flyline editing,
-Atuin history, fzf pickers, and Starship prompt as WSL. Setup removes its managed
-Zsh loader and config only after the login shell change succeeds, preserving
-personal Zsh settings and history.
+Atuin history, fzf pickers, and Starship prompt as WSL.
 
 WSL removes empty PATH entries and trims inherited Windows directories after
 the Linux system paths. Explicitly prepended toolchains on mounted drives
@@ -83,9 +81,8 @@ and Starship, plus mise on WSL. Run `wsl-shell-refresh` on WSL or
 open a new terminal. The refresh command syntax-checks and replaces those scripts.
 
 Atuin records command history and provides Ctrl-R search. Selection returns to
-the command buffer for review; press Enter to execute.
-Existing Atuin history remains available with `atuin search`. Setup
-preserves history files; clearing history is a separate user action.
+the command buffer for review; press Enter to execute. Setup preserves history
+files; clearing history is a separate user action.
 
 Select tools for identifiable work: repository discovery, code search,
 structural edits, diffs, verification, or session management. A new framework,

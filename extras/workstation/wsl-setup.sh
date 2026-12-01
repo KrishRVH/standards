@@ -120,14 +120,7 @@ command_string() {
 }
 
 run_with_timeout() {
-  local duration="$1"
-  shift
-
-  if [[ "$duration" == "0" ]]; then
-    "$@"
-  else
-    timeout --kill-after=15s "$duration" "$@"
-  fi
+  timeout --kill-after=15s "$@"
 }
 
 # Basic retry with exponential backoff (good for apt locks / transient net hiccups).
@@ -585,18 +578,13 @@ install_github_release_binary() {
   extract_release_asset "$archive" "$asset_name" "$extract_dir" "$bin"
 
   mapfile -t candidates < <(find "$extract_dir" -type f -name "$bin" -print)
-  [[ ${#candidates[@]} -eq 1 ]] || {
-    rm -rf "$tmpdir" || true
+  [[ ${#candidates[@]} -eq 1 ]] ||
     die "$asset_name: expected one extracted '$bin' binary, found ${#candidates[@]}"
-  }
   candidate="${candidates[0]}"
 
   atomic_install_file "$candidate" "$target" 0755
   hash -r 2> /dev/null || true
-  has "$bin" || {
-    rm -rf "$tmpdir" || true
-    die "installed $repo but '$bin' is not on PATH"
-  }
+  has "$bin" || die "installed $repo but '$bin' is not on PATH"
 
   mkdir -p "$state_dir"
   installed_hash="$(sha256sum "$target" | awk '{print $1}')"
@@ -2690,15 +2678,6 @@ run '~/.tmux/plugins/tpm/tpm'
 # <<< wsl-bootstrap managed tmux.conf <<<
 
 TMUXCONF
-
-# tmux reads the XDG config itself; a managed ~/.tmux.conf that sources it
-# would load it twice.
-tmux_shim=$'# >>> wsl-bootstrap managed ~/.tmux.conf >>>\nsource-file ~/.config/tmux/tmux.conf\n# <<< wsl-bootstrap managed ~/.tmux.conf <<<'
-if [[ -f "$HOME/.tmux.conf" && ! -L "$HOME/.tmux.conf" && "$(< "$HOME/.tmux.conf")" == "$tmux_shim" ]]; then
-  rm -f -- "$HOME/.tmux.conf"
-elif grep -qxF '# >>> wsl-bootstrap managed ~/.tmux.conf >>>' "$HOME/.tmux.conf" 2> /dev/null; then
-  warn "remove the wsl-bootstrap block from ~/.tmux.conf; tmux already reads ~/.config/tmux/tmux.conf"
-fi
 
 SESSIONIZER_MARKER="# >>> wsl-bootstrap managed tmux-sessionizer >>>"
 write_managed_file "$HOME/.local/bin/tmux-sessionizer" "$SESSIONIZER_MARKER" 0755 << 'SESSIONIZER'

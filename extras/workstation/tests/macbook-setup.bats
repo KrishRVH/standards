@@ -1,39 +1,8 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2154 # Bats supplies BATS_TEST_TMPDIR and BATS_TEST_DIRNAME.
 
 setup() {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_DIRNAME.
-  MACBOOK_SETUP_SCRIPT="$(cd "${BATS_TEST_DIRNAME}/../../.." && pwd)/extras/workstation/macbook-setup.sh"
-}
-
-file_mode() {
-  local mode
-  if mode="$(stat -f '%Lp' "$1" 2> /dev/null)"; then
-    printf '%s\n' "$mode"
-  else
-    stat -c '%a' "$1"
-  fi
-}
-
-@test "managed block removal keeps other content and deletes a file it emptied" {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_TMPDIR.
-  local shared="${BATS_TEST_TMPDIR}/shared-tmux.conf" only="${BATS_TEST_TMPDIR}/only-tmux.conf"
-  local block=$'# >>> loader >>>\nsource-file ~/.config/tmux/tmux.conf\n# <<< loader <<<'
-  local personal='set -g status-right "# >>> loader >>>"'
-  printf '%s\n\n%s\n' "$personal" "$block" > "$shared"
-  chmod 0600 "$shared"
-  printf '%s\n' "$block" > "$only"
-
-  run bash -c '
-    source "$1"
-    remove_managed_block "$2" "# >>> loader >>>" "# <<< loader <<<"
-    remove_managed_block "$3" "# >>> loader >>>" "# <<< loader <<<"
-    remove_managed_block "$3" "# >>> loader >>>" "# <<< loader <<<"
-  ' -- "$MACBOOK_SETUP_SCRIPT" "$shared" "$only"
-
-  [[ "$status" -eq 0 ]]
-  [[ "$(< "$shared")" == "$personal" ]]
-  [[ "$(file_mode "$shared")" = "600" ]]
-  [[ ! -e "$only" ]]
+  MACBOOK_SETUP_SCRIPT="$BATS_TEST_DIRNAME/../macbook-setup.sh"
 }
 
 @test "macOS setup requires an exact ownership marker before replacing a file" {
@@ -45,20 +14,6 @@ file_mode() {
 
   [[ "$status" -ne 0 ]]
   cmp "$file" "$file.expected"
-}
-
-@test "managed block removal preserves files with malformed markers" {
-  local file="$BATS_TEST_TMPDIR/personal"
-  local markers
-  for markers in $'# end\n# begin' $'# begin\n# begin\n# end'; do
-    printf '%s\n' "$markers" 'personal settings' > "$file"
-    cp "$file" "$file.expected"
-
-    run bash -c 'source "$1"; remove_managed_block "$2" "# begin" "# end"' -- "$MACBOOK_SETUP_SCRIPT" "$file"
-
-    [[ "$status" -ne 0 ]]
-    cmp "$file" "$file.expected"
-  done
 }
 
 @test "macOS setup reports optional cache update failures" {
@@ -74,7 +29,6 @@ file_mode() {
 }
 
 @test "Rust bootstrap installs stable and honors the update switch" {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_TMPDIR.
   local workspace="${BATS_TEST_TMPDIR}/rustup"
   local update installed
   for update in 0 1; do
@@ -154,7 +108,6 @@ BREW
 }
 
 @test "macOS login shell uses Homebrew Bash and changes only when needed" {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_TMPDIR.
   local fixture="$BATS_TEST_TMPDIR/login"
   mkdir -p "$fixture/brew/bin"
   ln -s "$(command -v bash)" "$fixture/brew/bin/bash"
@@ -184,32 +137,23 @@ BREW
   [[ "$status" -eq 0 ]]
 }
 
-@test "macOS shell migration keeps Zsh usable until Bash configuration and chsh succeed" {
+@test "macOS login shell changes only after the Bash configuration is written" {
   run bash -c '
     source "$1"
     write_bash_config() { return 1; }
     set_bash_login_shell() { echo chsh; }
-    retire_zsh_config() { echo retire; }
     if configure_bash; then exit 1; fi
-    write_bash_config() { return 0; }
-    set_bash_login_shell() { return 1; }
-    if configure_bash; then exit 2; fi
   ' -- "$MACBOOK_SETUP_SCRIPT"
   [[ "$status" -eq 0 ]]
   [[ -z "$output" ]]
 }
 
-@test "macOS Bash configuration preserves profiles and personal Zsh settings on rerun" {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_TMPDIR.
+@test "macOS Bash configuration preserves profiles on rerun" {
   local fixture="$BATS_TEST_TMPDIR/config"
   mkdir -p "$fixture/brew/bin" "$fixture/brew/opt/flyline/lib/bash"
   ln -s "$(command -v bash)" "$fixture/brew/bin/bash"
   touch "$fixture/brew/opt/flyline/lib/bash/flyline"
   printf '%s\n' 'export PERSONAL_SETTING=retained' > "$fixture/.bash_login"
-  printf '%s\n' 'alias personal=true' \
-    '# >>> macbook-bootstrap managed zsh loader >>>' \
-    'source old-managed.zsh' \
-    '# <<< macbook-bootstrap managed zsh loader <<<' > "$fixture/.zshrc"
   # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
   run env -i HOME="$fixture" PATH=/usr/bin:/bin bash -c '
     source "$1"
@@ -221,31 +165,30 @@ BREW
     [[ $(grep -c "config/shell/env.sh" "$HOME/.bash_login") == 1 ]] || exit 5
     source "$HOME/.bash_login"
     [[ $PERSONAL_SETTING == retained ]] || exit 6
-    grep -q old-managed "$HOME/.zshrc" || exit 7
-    retire_zsh_config || exit 8
-    [[ $(cat "$HOME/.zshrc") == "alias personal=true" ]] || exit 9
-    [[ -r "$HOME/.local/state/bash/history" ]] || exit 10
-    [[ $BASH_ENV == "$HOME/.config/shell/env.sh" ]] || exit 11
+    [[ -r "$HOME/.local/state/bash/history" ]] || exit 7
+    [[ $BASH_ENV == "$HOME/.config/shell/env.sh" ]] || exit 8
   ' -- "$MACBOOK_SETUP_SCRIPT"
   [[ "$status" -eq 0 ]]
 }
 
 @test "macOS fresh shells retain the selected Homebrew prefix including spaces and quotes" {
-  # shellcheck disable=SC2154 # Bats defines BATS_TEST_TMPDIR.
-  local fixture="$BATS_TEST_TMPDIR/prefix" prefix="$BATS_TEST_TMPDIR/prefix/brew's tools"
+  local fixture="$BATS_TEST_TMPDIR/prefix" prefix="$BATS_TEST_TMPDIR/prefix/brew's tools" compat
   mkdir -p "$prefix/bin"
-  # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
-  run env -i HOME="$fixture" PATH=/usr/bin:/bin bash -c '
-    source "$1"
-    HOMEBREW_PREFIX="$2"
-    configure_shell_environment
-  ' -- "$MACBOOK_SETUP_SCRIPT" "$prefix"
-  [[ "$status" -eq 0 ]]
-  # shellcheck disable=SC2016 # The fresh POSIX shell must recover the prefix from disk.
-  run env -i HOME="$fixture" PATH=/usr/bin:/bin sh -c '
-    . "$HOME/.config/shell/env.sh"
-    [ "$HOMEBREW_PREFIX" = "$1" ] || exit 1
-    case "$PATH" in "$1/bin:"*) ;; *) exit 2 ;; esac
-  ' -- "$prefix"
-  [[ "$status" -eq 0 ]]
+  # The installer starts under system Bash 3.2; the empty level is the running Bash.
+  for compat in 3.2 ''; do
+    # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
+    run env -i HOME="$fixture" PATH=/usr/bin:/bin BASH_COMPAT="$compat" bash -c '
+      source "$1"
+      HOMEBREW_PREFIX="$2"
+      configure_shell_environment
+    ' -- "$MACBOOK_SETUP_SCRIPT" "$prefix"
+    [[ "$status" -eq 0 ]]
+    # shellcheck disable=SC2016 # The fresh POSIX shell must recover the prefix from disk.
+    run env -i HOME="$fixture" PATH=/usr/bin:/bin sh -c '
+      . "$HOME/.config/shell/env.sh"
+      [ "$HOMEBREW_PREFIX" = "$1" ] || exit 1
+      case "$PATH" in "$1/bin:"*) ;; *) exit 2 ;; esac
+    ' -- "$prefix"
+    [[ "$status" -eq 0 ]]
+  done
 }
