@@ -8,6 +8,6 @@ backend = "core:dotnet"
 specifiers = ["10.0.404"]
 
 [[tools."dotnet:dotnet-stryker"]]
-version = "5.1.0"
+version = "5.2.0"
 backend = "dotnet:dotnet-stryker"
-specifiers = ["5.1.0"]
+specifiers = ["5.2.0"]

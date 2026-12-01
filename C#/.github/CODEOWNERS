@@ -15,4 +15,5 @@
 Directory.Build.props @OWNER
 Directory.Packages.props @OWNER
 /global.json @OWNER
+/scripts/ @OWNER
 /stryker-config.json @OWNER

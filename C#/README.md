@@ -22,7 +22,7 @@ analyzer warnings to build failures. The SDK analyzer baseline is
 rule enabled. Meziantou and Roslynator use their package defaults instead of
 forcing every diagnostic on.
 
-The profile stays on the current long-term-support (LTS) .NET release, now
+The profile stays on the current long-term-support (LTS) .NET release,
 .NET 10, at its newest SDK patch. It skips standard-term-support (STS)
 releases such as .NET 11.
 
