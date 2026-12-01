@@ -27,29 +27,29 @@
     "typecheck": "tsc --pretty -p tsconfig.json"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.1.5",
-    "effect": "4.1.5"
+    "@effect/platform-bun": "4.1.7",
+    "effect": "4.1.7"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
-    "@hughescr/stryker-bun-runner": "1.6.0",
+    "@hughescr/stryker-bun-runner": "1.7.2",
     "@stryker-mutator/core": "10.1.1",
     "@types/bun": "1.4.5",
-    "eslint": "10.15.0",
-    "eslint-config-prettier": "10.1.8",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
     "eslint-plugin-jsx-a11y-x": "0.2.0",
     "eslint-plugin-regexp": "3.3.3",
     "fast-check": "4.11.0",
     "globals": "17.14.0",
-    "knip": "6.48.0",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "knip": "6.49.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.73.0"
+    "typescript-eslint": "8.74.0"
   },
   "overrides": {
     "minimatch": "11.0.9",

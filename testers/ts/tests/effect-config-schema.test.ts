@@ -14,7 +14,7 @@ interface SettingsService {
   readonly value: Config.Success<typeof RawSettings>;
 }
 
-class Settings extends Context.Service<Settings, SettingsService>()('@standards/tests/Settings') {}
+class Settings extends Context.Service<Settings, SettingsService>()('project-name/tests/Settings') {}
 
 test('loads nested typed configuration once and keeps secrets redacted', async () => {
   let layerBuilds = 0;

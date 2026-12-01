@@ -62,26 +62,31 @@ for absence or validation as data; use Effect for operational failure,
 dependencies, time, interruption, concurrency, and resource lifetime. Use
 Schema at untrusted and protocol boundaries.
 
-Use `Effect.gen` for local orchestration, `Effect.fn("package.operation")` with
-a generator body for a useful named trace boundary, `Effect.fnUntraced` for a
+Use `Effect.gen` for local orchestration, `Effect.fn("package.operation")`
+for a useful named trace boundary, `Effect.fnUntraced` for a
 reusable helper that is no trace boundary, and combinators for short
 transformations. Declare a service as a `Context.Service` class over a named
 shape interface, with its primary layer as a static `layer`. Build layers with
 `Layer.succeed` for a value and `Layer.effect` for effectful construction; an
 `Effect.acquireRelease` inside `Layer.effect` releases with the layer.
 
-State belongs to a service, layer, or root model. Keep module bindings
-immutable; pass ambient capabilities through owned boundaries. Source uses
-`.cts`, `.mts`, `.ts`, or `.tsx` so type, lint, Effect, knip, and mutation checks
-cover the same files. Local lint rules catch common ambient-state forms;
-review aliases and indirection that exceed their documented analysis.
+State belongs to a service, layer, or root model. Keep module bindings and the
+values they hold immutable, and static fields `readonly`; pass ambient
+capabilities through owned boundaries. Source uses `.cts`, `.mts`, `.ts`, or
+`.tsx` so type, lint, Effect, knip, and mutation checks cover the same files.
+Local lint rules catch common ambient-state forms; review aliases and
+indirection that exceed their documented analysis.
 
 ## Exceptions and evidence
 
 - Lint exceptions use `// eslint-disable-next-line <rule> -- <reason>`.
-  Type exceptions use `// @ts-expect-error -- <reason>`. The independent
-  directive check enforces the forms; the relevant analyzer rejects stale
-  exceptions. A reason names the invariant and why restructuring loses.
+  Type exceptions use `// @ts-expect-error -- <reason>`. Effect diagnostic
+  exceptions use `// @effect-diagnostics-next-line <rule>:off -- <reason>`
+  and name one diagnostic. The independent directive check enforces the
+  forms; the relevant analyzer rejects stale exceptions. A reason names the
+  invariant and why restructuring loses.
+- A focused or disabled test, such as `.only`, `.skip`, `.todo`, or `xit`,
+  needs the same reasoned lint exception.
 - Read [testing and diagnostics](docs/effect/testing-and-diagnostics.md) before
   adding Effect suppressions or changing a diagnostic. Inspect each quick fix
   and verify its semantics.
@@ -89,20 +94,18 @@ review aliases and indirection that exceed their documented analysis.
   properties imported from `fast-check` directly; preserve discovered
   counterexamples as deterministic example tests.
 - A surviving mutant needs a test that kills it, removal of unreachable code,
-  or a reasoned `// Stryker disable next-line all: <reason>` classification.
-  Classification and weakened gates require human approval; raising the
-  measured floor is normal work. Carry survivors, classifications with source
-  reasons, and timeouts into the handoff. Read [mutation operation and recovery](README.md#developer-api)
+  or a reasoned `// Stryker disable next-line <mutator>: <reason>`
+  classification. Name the surviving mutators, comma-separated; `all` also
+  hides every later mutant on the line. Classification and weakened gates
+  require human approval; raising the measured floor is normal work. Carry
+  survivors, classifications with source reasons, and timeouts into the
+  handoff. Read [mutation operation and recovery](README.md#developer-api)
   before changing mutation settings or clearing a stale lock.
 
 ## Review and handoff
 
-For a non-trivial change, obtain an independent read-only review of the tests,
-changed code, and affected contracts. Use additional focused reviewers when
-the risk or breadth warrants them. Challenge material findings with source
-evidence or a regression test; record unresolved design questions explicitly.
-
-Review enforcement changes for lost coverage and justify every relaxation.
-Report the checked revision, behavior proved, commands run, and remaining
-findings. Recheck affected evidence after further edits. Bots advise, gates
-block, and humans merge.
+The shared guide owns review and the handoff report. Use additional focused
+reviewers when the risk or breadth warrants them. Challenge material findings
+with source evidence or a regression test; record unresolved design questions
+explicitly. Review enforcement changes for lost coverage and justify every
+relaxation. Recheck affected evidence after further edits.

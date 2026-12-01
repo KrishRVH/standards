@@ -66,10 +66,13 @@ unit. Use an isolated negative TypeScript project and `@ts-expect-error` or a
 diagnostic harness so adding a residual route error fails until projected.
 
 For each explicitly configured LS rule, retain the pinned severity, exit
-behavior, editor/CI match, quick-fix meaning, and false-positive risk. Do not
-bulk-apply quick fixes. A narrow suppression names safety reason, owner/version,
-and removal condition; the harness rejects stale suppressions and
-diagnostic-name drift. The exact per-configured-rule record lives in the
+behavior, editor/CI match, quick-fix meaning, and false-positive risk. A
+suppression uses the one
+[accepted form](../../AGENTS.md#exceptions-and-evidence). The directive check
+rejects every other form, including directive text in a string or in comment
+prose, because the language service reads directives from raw source text. The
+harness rejects stale suppressions and diagnostic-name drift. The exact
+per-configured-rule record lives in the
 [0.87.5 diagnostic inventory](diagnostic-inventory.md).
 
 ## CI and documentation contracts
@@ -77,8 +80,9 @@ diagnostic-name drift. The exact per-configured-rule record lives in the
 The copied workflow reacts to pull requests, merge-queue groups, pushes to
 `main`, and manual dispatch; performs locked setup and frozen dependency
 installation through the mise task graph; and runs `standards:check`. The
-catalog's tester validates these triggers, the required task, immutable action
-references, and checkout credential hardening. Branch protection remains host
+catalog's governance check validates these triggers, the required task,
+immutable action references, and checkout credential hardening; its tester
+covers the dependency install step. Branch protection remains host
 configuration and requires the workflow's `quality` job.
 
 The catalog's documentation drift checks keep routed paths present, give every
@@ -86,9 +90,3 @@ stable rule ID one complete record in the enforcement map, and keep the
 always-loaded TypeScript fragment under the measured word budget. The manifest
 keeps copied files byte-identical with the tester. Prose-only residuals stay
 explicitly marked `Manual` in the enforcement map.
-
-Use mise tasks for project verification. The local gate should include frozen
-install, format, lint, TypeScript, Effect diagnostics, expected diagnostics,
-deterministic unit/semantic/negative tests, property tests, audit, knip,
-mutation testing, lock/drift checks, and the repository aggregate. Report every
-unavailable external integration honestly.

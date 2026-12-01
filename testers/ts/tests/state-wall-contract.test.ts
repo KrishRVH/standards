@@ -3,38 +3,72 @@ import { expect, test } from 'bun:test';
 import { lintBatch } from './support/oxlint-probe.js';
 
 /**
- * Contract tests: the shared state and source-policy rules in .oxlintrc.json
- * must actually fire. A dropped native or local plugin rule would otherwise
+ * Contract tests: the shared state, source-policy, failure-channel, and
+ * test-evidence rules in .oxlintrc.json must actually fire. A dropped native or local plugin rule would otherwise
  * leave the gate green while the wall silently stops existing. Every probe
  * lints in one batched Oxlint run.
  */
 const probe = lintBatch();
 const applicationSourceExtensions = ['cts', 'mts', 'ts', 'tsx'] as const;
 const unsupportedApplicationSourceExtensions = ['cjs', 'js', 'jsx', 'mjs'] as const;
-const immediateTimerCases: readonly {
+const effectPayload =
+  "import { Effect, Schema } from 'effect';\nconst Payload = Schema.Struct({ count: Schema.Number });\n";
+const everyExtensionCases: readonly {
+  readonly directory?: 'tests';
   readonly name: string;
   readonly ruleId: string;
   readonly source: string;
 }[] = [
   {
-    name: 'bare',
+    name: 'bare setImmediate',
     ruleId: 'no-restricted-globals',
     source: 'setImmediate(() => undefined);\n',
   },
   {
-    name: 'qualified',
+    name: 'qualified setImmediate',
     ruleId: 'standards/no-ambient-runtime',
     source: 'globalThis.setImmediate(() => undefined);\n',
   },
   {
-    name: 'extracted alias',
+    name: 'extracted setImmediate alias',
     ruleId: 'standards/no-ambient-runtime',
     source: 'const runSoon = globalThis.setImmediate;\nvoid runSoon;\n',
   },
   {
-    name: 'destructured alias',
+    name: 'destructured setImmediate alias',
     ruleId: 'standards/no-ambient-runtime',
     source: 'const { setImmediate: runSoon } = globalThis;\nvoid runSoon;\n',
+  },
+  {
+    name: 'bare queueMicrotask',
+    ruleId: 'no-restricted-globals',
+    source: 'queueMicrotask(() => undefined);\n',
+  },
+  {
+    name: 'Bun sleep',
+    ruleId: 'standards/no-ambient-runtime',
+    source: 'void Bun.sleep(1);\n',
+  },
+  {
+    name: 'module collection write',
+    ruleId: 'standards/no-module-mutable-binding',
+    source: 'const seen = new Set<string>();\nexport const mark = (key: string): Set<string> => seen.add(key);\n',
+  },
+  {
+    name: 'orDie',
+    ruleId: 'standards/no-or-die',
+    source: "import { Effect } from 'effect';\nexport const crashed = Effect.orDie(Effect.fail('expected'));\n",
+  },
+  {
+    name: 'sync decode in an Effect body',
+    ruleId: 'standards/no-sync-schema-in-effect',
+    source: `${effectPayload}export const load = Effect.gen(function* () {\n  yield* Effect.void;\n  return Schema.decodeUnknownSync(Payload)({});\n});\n`,
+  },
+  {
+    directory: 'tests',
+    name: 'focused test',
+    ruleId: 'standards/no-excluded-tests',
+    source: "import { test } from 'bun:test';\ntest.only('probe', () => undefined);\n",
   },
 ];
 
@@ -43,9 +77,9 @@ for (const extension of applicationSourceExtensions) {
     'let moduleCounter = 0;\nglobalThis.counter++;\nvoid moduleCounter;\n',
     `src/state-wall-probe.${extension}`,
   );
-  const timerResults = immediateTimerCases.map((timerCase) => ({
-    result: probe(timerCase.source, `src/state-wall-probe.${extension}`),
-    timerCase,
+  const caseResults = everyExtensionCases.map((wallCase) => ({
+    result: probe(wallCase.source, `${wallCase.directory ?? 'src'}/state-wall-probe.${extension}`),
+    wallCase,
   }));
 
   test(`the application state walls cover .${extension} source`, async () => {
@@ -55,21 +89,21 @@ for (const extension of applicationSourceExtensions) {
       messages.some(
         ({ ruleId, severity, message }) =>
           ruleId === 'standards/no-module-mutable-binding' &&
-          severity === 2 &&
+          severity === 'error' &&
           message.includes('Module-scope mutable binding is ambient shared state'),
       ),
       `.${extension} module wall: ${JSON.stringify(messages)}`,
     ).toBe(true);
     expect(
-      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-global-mutation' && severity === 2),
+      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-global-mutation' && severity === 'error'),
       `.${extension} global wall: ${JSON.stringify(messages)}`,
     ).toBe(true);
 
-    for (const { result, timerCase } of timerResults) {
-      const timerMessages = await result();
+    for (const { result, wallCase } of caseResults) {
+      const caseMessages = await result();
       expect(
-        timerMessages.some(({ ruleId, severity }) => ruleId === timerCase.ruleId && severity === 2),
-        `.${extension} ${timerCase.name} setImmediate wall: ${JSON.stringify(timerMessages)}`,
+        caseMessages.some(({ ruleId, severity }) => ruleId === wallCase.ruleId && severity === 'error'),
+        `.${extension} ${wallCase.name} wall: ${JSON.stringify(caseMessages)}`,
       ).toBe(true);
     }
   });
@@ -84,7 +118,7 @@ for (const extension of unsupportedApplicationSourceExtensions) {
       messages.some(
         ({ ruleId, severity, message }) =>
           ruleId === 'standards/typescript-source-only' &&
-          severity === 2 &&
+          severity === 'error' &&
           message.includes('First-party application source must use .ts, .mts, .cts, or .tsx'),
       ),
       `.${extension} source policy: ${JSON.stringify(messages)}`,
@@ -93,6 +127,17 @@ for (const extension of unsupportedApplicationSourceExtensions) {
 }
 
 const moduleBindingResult = probe('let counter = 0;\nexport { counter };\n');
+const generatedNameResult = probe('let moduleCounter = 0;\nvoid moduleCounter;\n', 'src/reports/state-wall-probe.ts');
+
+test('the walls cover a source directory named like generated output', async () => {
+  const messages = await generatedNameResult();
+
+  expect(
+    messages.some(({ ruleId, severity }) => ruleId === 'standards/no-module-mutable-binding' && severity === 'error'),
+    JSON.stringify(messages),
+  ).toBe(true);
+});
+
 test('the state wall mechanically rejects module-scope mutable bindings', async () => {
   const messages = await moduleBindingResult();
 
@@ -100,7 +145,7 @@ test('the state wall mechanically rejects module-scope mutable bindings', async 
     messages.some(
       ({ ruleId, severity, message }) =>
         ruleId === 'standards/no-module-mutable-binding' &&
-        severity === 2 &&
+        severity === 'error' &&
         message.includes('Module-scope mutable binding is ambient shared state'),
     ),
   ).toBe(true);
@@ -114,7 +159,7 @@ test('the state wall mechanically rejects exported mutable bindings', async () =
     messages.some(
       ({ ruleId, severity, message }) =>
         ruleId === 'standards/no-module-mutable-binding' &&
-        severity === 2 &&
+        severity === 'error' &&
         message.includes('Exported mutable binding is a global mutable singleton'),
     ),
   ).toBe(true);
@@ -128,7 +173,7 @@ test('the state wall mechanically rejects globalThis mutation', async () => {
     messages.some(
       ({ ruleId, severity, message }) =>
         ruleId === 'standards/no-global-mutation' &&
-        severity === 2 &&
+        severity === 'error' &&
         message.includes('Mutating the ambient global object creates ambient state'),
     ),
   ).toBe(true);
@@ -383,7 +428,7 @@ for (const bypass of ambientStateBypasses) {
     const messages = await result();
 
     expect(
-      messages.some(({ ruleId, severity }) => ruleId === bypass.ruleId && severity === 2),
+      messages.some(({ ruleId, severity }) => ruleId === bypass.ruleId && severity === 'error'),
       `${bypass.name}: ${JSON.stringify(messages)}`,
     ).toBe(true);
   });
@@ -436,20 +481,30 @@ test('the ESM rule respects lexically shadowed CommonJS names', async () => {
   expect(messages.some(({ ruleId }) => ruleId === 'standards/esm-only')).toBe(false);
 });
 
+const commonJsResult = probe('module.exports = {};\n', 'scripts/lint-probe.mjs');
+test('the ESM rule rejects CommonJS exports in tooling JavaScript', async () => {
+  const messages = await commonJsResult();
+
+  expect(
+    messages.some(({ ruleId, severity }) => ruleId === 'standards/esm-only' && severity === 'error'),
+    JSON.stringify(messages),
+  ).toBe(true);
+});
+
 const floatingPromiseResult = probe('void Promise.resolve(1);\n');
 test('typed Oxlint rejects floating promises even when they are explicitly voided', async () => {
   const messages = await floatingPromiseResult();
 
-  expect(messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-floating-promises' && severity === 2)).toBe(
-    true,
-  );
+  expect(
+    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-floating-promises' && severity === 'error'),
+  ).toBe(true);
 });
 
 const unscopedGlobalsResult = probe('void document;\nvoid process;\n', 'scripts/unscoped-globals.mjs');
 test('the primary linter does not grant browser or Node globals to unscoped JavaScript', async () => {
   const messages = await unscopedGlobalsResult();
 
-  expect(messages.filter(({ ruleId, severity }) => ruleId === 'no-undef' && severity === 2)).toHaveLength(2);
+  expect(messages.filter(({ ruleId, severity }) => ruleId === 'no-undef' && severity === 'error')).toHaveLength(2);
 });
 
 const uselessAssignmentResult = probe(
@@ -458,7 +513,9 @@ const uselessAssignmentResult = probe(
 test('the primary linter rejects overwritten assignments that are never observed', async () => {
   const messages = await uselessAssignmentResult();
 
-  expect(messages.some(({ ruleId, severity }) => ruleId === 'no-useless-assignment' && severity === 2)).toBe(true);
+  expect(messages.some(({ ruleId, severity }) => ruleId === 'no-useless-assignment' && severity === 'error')).toBe(
+    true,
+  );
 });
 
 const unnecessaryConditionResult = probe(
@@ -468,7 +525,7 @@ test('typed Oxlint rejects conditions proven unnecessary', async () => {
   const messages = await unnecessaryConditionResult();
 
   expect(
-    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-unnecessary-condition' && severity === 2),
+    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-unnecessary-condition' && severity === 'error'),
   ).toBe(true);
 });
 
@@ -492,8 +549,439 @@ for (const emitCase of typeScriptEmitCases) {
     const messages = await result();
 
     expect(
-      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-typescript-emit-syntax' && severity === 2),
+      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-typescript-emit-syntax' && severity === 'error'),
       JSON.stringify(messages),
     ).toBe(true);
   });
 }
+
+interface RuleCase {
+  readonly allowed?: true;
+  readonly message?: string;
+  readonly name: string;
+  readonly source: string;
+}
+
+function ruleContract(ruleId: string, cases: readonly RuleCase[], directory: 'src' | 'tests' = 'src'): void {
+  const results = cases.map((ruleCase) => ({ result: probe(ruleCase.source, `${directory}/lint-probe.ts`), ruleCase }));
+
+  test(`${ruleId} holds its documented boundary`, async () => {
+    for (const { result, ruleCase } of results) {
+      const messages = await result();
+      expect(
+        messages.some(
+          (reported) =>
+            reported.ruleId === ruleId &&
+            reported.severity === 'error' &&
+            reported.message.includes(ruleCase.message ?? ''),
+        ),
+        `${ruleCase.name}: ${JSON.stringify(messages)}`,
+      ).toBe(ruleCase.allowed !== true);
+    }
+  });
+}
+
+const registry = [
+  'export class Registry {',
+  '  static readonly items = new Map<string, number>();',
+  '  static readonly totals = { count: 0 };',
+  '  readonly id = 1;',
+  '}',
+  '',
+].join('\n');
+
+const money = [
+  'export class Money {',
+  '  static readonly zero = new Money(0);',
+  '  readonly cents: number;',
+  '  constructor(cents: number) {',
+  '    this.cents = cents;',
+  '  }',
+  '  add(other: Money): Money {',
+  '    return new Money(this.cents + other.cents);',
+  '  }',
+  '}',
+  '',
+].join('\n');
+
+ruleContract('standards/no-module-mutable-binding', [
+  {
+    message: 'Mutating module-scope state',
+    name: 'a module Map write',
+    source:
+      'const cache = new Map<string, number>();\nexport const remember = (key: string): unknown => cache.set(key, 1);\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a module array write',
+    source: 'const list: string[] = [];\nexport const append = (item: string): number => list.push(item);\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a module object field assignment',
+    source: 'const state = { count: 0 };\nexport function bump(): void {\n  state.count += 1;\n}\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a module object field update',
+    source: 'const state = { count: 0 };\nexport function bump(): void {\n  state.count++;\n}\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a module object field deletion',
+    source:
+      'const state: { count?: number } = { count: 0 };\nexport function reset(): void {\n  delete state.count;\n}\n',
+  },
+  {
+    message: 'mutable static field',
+    name: 'a mutable static field',
+    source: 'export class Registry {\n  static count = 0;\n  readonly id = 1;\n}\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a static member assignment',
+    source: `${registry}Registry.totals.count += 1;\n`,
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a static collection write',
+    source: `${registry}Registry.items.set('a', 1);\n`,
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a static collection write through this',
+    source: [
+      'export class Registry {',
+      '  static readonly items = new Map<string, number>();',
+      '  readonly id = 1;',
+      '  static register(key: string): void {',
+      '    this.items.set(key, 1);',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    message: 'static accessor',
+    name: 'a static accessor field',
+    source: 'export class Registry {\n  static accessor hits = 0;\n  readonly id = 1;\n}\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a write to a const that shares its name with a type',
+    source:
+      'export const Counter = { value: 0 };\nexport type Counter = typeof Counter;\nexport function bump(): void {\n  Counter.value += 1;\n}\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a write to an imported object',
+    source: "import { registry } from './registry.js';\nexport function count(): void {\n  registry.count += 1;\n}\n",
+  },
+  {
+    allowed: true,
+    name: 'a write to a host module object',
+    source: "import process from 'node:process';\nprocess.env['PROBE'] = '1';\n",
+  },
+  {
+    allowed: true,
+    name: 'a collection method on a deeper member chain',
+    source:
+      'declare function make(): { items: string[] };\nconst state = { items: [] as string[], sub: make() };\nexport const append = (item: string): number => state.sub.items.push(item);\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a write to a function object',
+    source: 'export function tally(): number {\n  tally.calls += 1;\n  return tally.calls;\n}\ntally.calls = 0;\n',
+  },
+  {
+    message: 'Mutating module-scope state',
+    name: 'a collection nested in a module object',
+    source:
+      'const state = { items: [] as string[] };\nexport const append = (item: string): number => state.items.push(item);\n',
+  },
+  {
+    allowed: true,
+    name: 'a value method on a static readonly instance',
+    source: `${money}export const total = (price: Money): Money => Money.zero.add(price);\n`,
+  },
+  {
+    allowed: true,
+    name: 'a value method on a module object property',
+    source: `${money}const prices = { base: new Money(1) };\nexport const total = (price: Money): Money => prices.base.add(price);\n`,
+  },
+  {
+    allowed: true,
+    name: 'an ambient class declaration',
+    source: 'declare class Legacy {\n  static count: number;\n}\nexport type LegacyCount = typeof Legacy.count;\n',
+  },
+  {
+    allowed: true,
+    name: 'a never-mutated lookup table',
+    source:
+      "const allowed = new Set(['a', 'b']);\nexport const isAllowed = (key: string): boolean => allowed.has(key);\n",
+  },
+  {
+    allowed: true,
+    name: 'a static readonly layer',
+    source: [
+      "import { Context, Layer } from 'effect';",
+      "export class Probe extends Context.Service<Probe, { readonly ready: boolean }>()('probe/Probe') {",
+      '  static readonly layer = Layer.succeed(Probe, { ready: true });',
+      '}',
+      '',
+    ].join('\n'),
+  },
+  {
+    allowed: true,
+    name: 'immutable Effect collection updates on imports',
+    source: [
+      "import { HashMap, HashSet } from 'effect';",
+      'const empty = HashMap.empty<string, number>();',
+      'export const withKey = (key: string): HashMap.HashMap<string, number> => HashMap.set(empty, key, 1);',
+      "export const tags = HashSet.add(HashSet.empty<string>(), 'a');",
+      '',
+    ].join('\n'),
+  },
+  {
+    allowed: true,
+    name: 'function-local collection writes',
+    source:
+      "export function collect(): string[] {\n  const seen: string[] = [];\n  seen.push('a');\n  return seen;\n}\n",
+  },
+]);
+
+ruleContract('standards/no-ambient-runtime', [
+  { message: 'Use Effect.sleep', name: 'Bun.sleepSync', source: 'Bun.sleepSync(1);\n' },
+  {
+    message: 'Use Effect.sleep',
+    name: 'a named bun sleep import',
+    source: "import { sleep } from 'bun';\nvoid sleep;\n",
+  },
+  {
+    message: 'unowned microtask',
+    name: 'qualified queueMicrotask',
+    source: 'globalThis.queueMicrotask(() => undefined);\n',
+  },
+  { message: 'BunRuntime.runMain', name: 'process.exit', source: 'process.exit(1);\n' },
+  { message: 'BunRuntime.runMain', name: 'process.abort', source: 'process.abort();\n' },
+  { message: 'working directory', name: 'process.chdir', source: "process.chdir('/');\n" },
+  {
+    message: 'BunRuntime.runMain',
+    name: 'a destructured process exit',
+    source: 'const { exit } = globalThis.process;\nvoid exit;\n',
+  },
+  {
+    message: 'BunRuntime.runMain',
+    name: 'a named node:process exit import',
+    source: "import { exit } from 'node:process';\nvoid exit;\n",
+  },
+  {
+    message: 'BunRuntime.runMain',
+    name: 'exit on an imported process object',
+    source: "import process from 'node:process';\nprocess.exit(1);\n",
+  },
+  {
+    message: 'BunRuntime.runMain',
+    name: 'a re-exported process exit',
+    source: "export { exit as quit } from 'node:process';\n",
+  },
+  {
+    message: 'Use Effect.sleep',
+    name: 'a re-exported bun sleep',
+    source: "export { sleep as nap } from 'bun';\n",
+  },
+  {
+    allowed: true,
+    name: 'a type-only process import',
+    source: "import type { exit } from 'node:process';\nexport type Exit = typeof exit;\n",
+  },
+  {
+    allowed: true,
+    name: 'an inline type-only process specifier',
+    source: "import { type exit } from 'node:process';\nexport type Exit = typeof exit;\n",
+  },
+  {
+    allowed: true,
+    name: 'reading process arguments',
+    source: 'void globalThis.Bun.argv;\nvoid process.argv;\n',
+  },
+  {
+    allowed: true,
+    name: 'an import-equals binding, which names no module',
+    source: "import legacy = require('legacy');\nlegacy();\nlegacy.exit(1);\n",
+  },
+]);
+
+ruleContract(
+  'standards/no-excluded-tests',
+  [
+    {
+      message: 'focused test',
+      name: 'test.only',
+      source: "import { test } from 'bun:test';\ntest.only('probe', () => undefined);\n",
+    },
+    {
+      message: 'focused test',
+      name: 'describe.only',
+      source: "import { describe } from 'bun:test';\ndescribe.only('probe', () => undefined);\n",
+    },
+    {
+      message: 'focused test',
+      name: 'only on an aliased import',
+      source: "import { it as check } from 'bun:test';\ncheck.only('probe', () => undefined);\n",
+    },
+    {
+      message: 'focused test',
+      name: 'only through a namespace import',
+      source: "import * as bunTest from 'bun:test';\nbunTest.test.only('probe', () => undefined);\n",
+    },
+    {
+      message: 'focused test',
+      name: 'only on a global registrar',
+      source: '/// <reference types="bun-types/test-globals" />\ntest.only(\'probe\', () => undefined);\n',
+    },
+    {
+      message: 'not evidence',
+      name: 'the global x-prefixed describe alias',
+      source: '/// <reference types="bun-types/test-globals" />\nxdescribe(\'probe\', () => undefined);\n',
+    },
+    {
+      message: 'not evidence',
+      name: 'the xit alias through a namespace import',
+      source: "import * as bunTest from 'bun:test';\nbunTest.xit('probe', () => undefined);\n",
+    },
+    ...['failing', 'skip', 'todo'].map((modifier) => ({
+      message: 'not evidence',
+      name: `test.${modifier}`,
+      source: `import { test } from 'bun:test';\ntest.${modifier}('probe', () => undefined);\n`,
+    })),
+    ...['failingIf', 'if', 'skipIf', 'todoIf'].map((modifier) => ({
+      message: 'not evidence',
+      name: `test.${modifier}`,
+      source: `import { test } from 'bun:test';\ntest.${modifier}(true)('probe', () => undefined);\n`,
+    })),
+    {
+      message: 'not evidence',
+      name: 'describe.skip.each',
+      source: "import { describe } from 'bun:test';\ndescribe.skip.each([1])('probe %d', () => undefined);\n",
+    },
+    ...['describe', 'it', 'test'].map((registrar) => ({
+      message: 'not evidence',
+      name: `the x${registrar} alias`,
+      source: `import { x${registrar} } from 'bun:test';\nx${registrar}('probe', () => undefined);\n`,
+    })),
+    {
+      allowed: true,
+      name: 'a parameter named like a registrar',
+      source: "export const run = (test: { skip: (name: string) => void }): void => {\n  test.skip('probe');\n};\n",
+    },
+    {
+      allowed: true,
+      name: 'ordinary and table-driven tests',
+      source:
+        "import { test } from 'bun:test';\ntest('probe', () => undefined);\ntest.each([1])('probe %d', () => undefined);\n",
+    },
+  ],
+  'tests',
+);
+
+const strayTestResults = ['src/lint-probe.test.ts', 'scripts/lint-probe.test.mjs'].map((path) =>
+  probe("import { test } from 'bun:test';\ntest.skip('probe', () => undefined);\n", path),
+);
+test('standards/no-excluded-tests covers a test file in any directory', async () => {
+  for (const result of strayTestResults) {
+    const messages = await result();
+    expect(
+      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-excluded-tests' && severity === 'error'),
+      JSON.stringify(messages),
+    ).toBe(true);
+  }
+});
+
+const effectGenBody = (expression: string): string =>
+  `${effectPayload}export const run = Effect.gen(function* () {\n  yield* Effect.void;\n  return ${expression};\n});\n`;
+
+ruleContract('standards/no-sync-schema-in-effect', [
+  ...['decodeSync', 'decodeUnknownSync', 'encodeSync', 'encodeUnknownSync'].map((codec) => ({
+    name: `${codec} in Effect.gen`,
+    source: effectGenBody(`Schema.${codec}(Payload)({ count: 1 })`),
+  })),
+  {
+    name: 'a hoisted sync decoder called in a named Effect.fn',
+    source: `${effectPayload}const decodePayload = Schema.decodeUnknownSync(Payload);\nexport const load = Effect.fn('probe.load')(function* (input: unknown) {\n  yield* Effect.void;\n  return decodePayload(input);\n});\n`,
+  },
+  {
+    name: 'a sync decode in an unnamed Effect.fn',
+    source: `${effectPayload}export const load = Effect.fn(function* (input: unknown) {\n  yield* Effect.void;\n  return Schema.decodeUnknownSync(Payload)(input);\n});\n`,
+  },
+  {
+    name: 'a sync decode in Effect.fnUntraced',
+    source: `${effectPayload}export const load = Effect.fnUntraced(function* (input: unknown) {\n  yield* Effect.void;\n  return Schema.decodeUnknownSync(Payload)(input);\n});\n`,
+  },
+  {
+    name: 'a sync decoder passed to a call',
+    source: effectGenBody('[{}].map(Schema.decodeUnknownSync(Payload))'),
+  },
+  {
+    name: 'a hoisted sync decoder passed to a call',
+    source: `${effectPayload}const decodePayload = Schema.decodeUnknownSync(Payload);\nexport const run = Effect.gen(function* () {\n  yield* Effect.void;\n  return [{}].map(decodePayload);\n});\n`,
+  },
+  {
+    name: 'a destructured sync decoder',
+    source: `${effectPayload}const { decodeUnknownSync } = Schema;\nexport const run = Effect.gen(function* () {\n  yield* Effect.void;\n  return decodeUnknownSync(Payload)({});\n});\n`,
+  },
+  {
+    allowed: true,
+    name: 'a decoder built in an Effect body and applied under Effect.try',
+    source: `${effectPayload}export const load = Effect.gen(function* () {\n  const decode = Schema.decodeUnknownSync(Payload);\n  return yield* Effect.try({\n    try: () => decode({}),\n    catch: (cause) => new Error('invalid payload', { cause }),\n  });\n});\n`,
+  },
+  {
+    allowed: true,
+    name: 'a sync decode outside an Effect body',
+    source: `${effectPayload}export const parse = (input: unknown): unknown => Schema.decodeUnknownSync(Payload)(input);\nvoid Effect;\n`,
+  },
+  {
+    allowed: true,
+    name: 'an Effect decode in an Effect body',
+    source: effectGenBody('yield* Schema.decodeUnknownEffect(Payload)({})'),
+  },
+  {
+    allowed: true,
+    name: 'a sync decode that Effect.try wraps inside an Effect body',
+    source: `${effectPayload}export const load = Effect.gen(function* () {\n  return yield* Effect.try({\n    try: () => Schema.decodeUnknownSync(Payload)({}),\n    catch: (cause) => new Error('invalid payload', { cause }),\n  });\n});\n`,
+  },
+]);
+
+ruleContract('standards/no-or-die', [
+  {
+    name: 'Effect.orDie',
+    source: "import { Effect } from 'effect';\nexport const crashed = Effect.fail('expected').pipe(Effect.orDie);\n",
+  },
+  {
+    name: 'Layer.orDie',
+    source: "import { Layer } from 'effect';\nexport const crash = Layer.orDie;\n",
+  },
+  {
+    name: 'a named orDie import',
+    source: "import { orDie } from 'effect/Effect';\nvoid orDie;\n",
+  },
+  {
+    name: 'a re-exported orDie',
+    source: "export { orDie as crash } from 'effect/Effect';\n",
+  },
+  {
+    allowed: true,
+    name: 'a local export named orDie',
+    source: 'const orDie = 1;\nexport { orDie };\n',
+  },
+  {
+    allowed: true,
+    name: 'a type-only orDie import and re-export',
+    source:
+      "import type { orDie } from 'effect/Effect';\nexport type { orDie as OrDie } from 'effect/Effect';\nexport type Crash = typeof orDie;\n",
+  },
+  {
+    name: 'a destructured orDie',
+    source: "import { Effect } from 'effect';\nconst { orDie: crash } = Effect;\nvoid crash;\n",
+  },
+]);

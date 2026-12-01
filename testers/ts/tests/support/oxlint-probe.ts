@@ -1,4 +1,4 @@
-import { unlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,7 +8,7 @@ const oxlint = fileURLToPath(new URL('../../node_modules/.bin/oxlint', import.me
 export interface LintMessage {
   readonly message: string;
   readonly ruleId: string;
-  readonly severity: number;
+  readonly severity: 'error' | 'warning';
 }
 
 interface OxlintDiagnostic {
@@ -65,7 +65,7 @@ function lintMessage(diagnostic: OxlintDiagnostic): LintMessage {
   return {
     message: diagnostic.message,
     ruleId: normalizedRuleId(diagnostic.code),
-    severity: diagnostic.severity === 'error' ? 2 : 1,
+    severity: diagnostic.severity,
   };
 }
 
@@ -75,9 +75,18 @@ interface Probe {
 }
 
 async function lintFiles(probes: readonly Probe[]): Promise<readonly OxlintDiagnostic[]> {
-  await Promise.all(probes.map((probe) => writeFile(path.join(projectRoot, probe.path), probe.source, 'utf8')));
+  const createdDirectories: string[] = [];
 
   try {
+    for (const probe of probes) {
+      const probePath = path.join(projectRoot, probe.path);
+      const created = await mkdir(path.dirname(probePath), { recursive: true });
+      if (created !== undefined) {
+        createdDirectories.push(created);
+      }
+      await writeFile(probePath, probe.source, 'utf8');
+    }
+
     const child = Bun.spawn([oxlint, '--format', 'json', ...probes.map((probe) => probe.path)], {
       cwd: projectRoot,
       stderr: 'pipe',
@@ -100,7 +109,8 @@ async function lintFiles(probes: readonly Probe[]): Promise<readonly OxlintDiagn
 
     return report.diagnostics;
   } finally {
-    await Promise.all(probes.map((probe) => unlink(path.join(projectRoot, probe.path))));
+    await Promise.all(probes.map((probe) => rm(path.join(projectRoot, probe.path), { force: true })));
+    await Promise.all(createdDirectories.map((directory) => rm(directory, { force: true, recursive: true })));
   }
 }
 

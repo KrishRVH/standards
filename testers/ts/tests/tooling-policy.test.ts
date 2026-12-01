@@ -9,13 +9,17 @@ const directiveSourceExtensions = ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts'
 const applicationSourceGlob = 'src/**/*.{cts,mts,ts,tsx}';
 const compositionRootSourceGlob = 'src/main.{cts,mts,ts,tsx}';
 const compositionRootGlob = '!src/main.{cts,mts,ts,tsx}';
+// The Effect language service honors its directive anywhere in a file's text,
+// so the probes below assemble the keyword instead of spelling it here.
+const effectDirective = ['@effect', 'diagnostics'].join('-');
 
 async function runScript(
   script: string,
   arguments_: readonly string[],
+  cwd = projectRoot,
 ): Promise<{ code: number; stderr: string; stdout: string }> {
   const child = Bun.spawn([process.execPath, fileURLToPath(new URL(script, import.meta.url)), ...arguments_], {
-    cwd: projectRoot,
+    cwd,
     stderr: 'pipe',
     stdout: 'pipe',
   });
@@ -81,8 +85,29 @@ const directiveCases: readonly {
       "console.log('ready');",
       '// @ts-expect-error -- the negative fixture deliberately violates the type.',
       'const value: never = true;',
-      '// Stryker disable next-line all: the platform branch is unobservable in this fixture.',
+      '// Stryker disable next-line ConditionalExpression: the platform branch is unobservable in this fixture.',
       'const platform = 1;',
+    ].join('\n'),
+  },
+  {
+    accepted: true,
+    name: 'reasoned Effect diagnostic suppressions',
+    source: [
+      `// ${effectDirective}-next-line floatingEffect:off -- the adapter keeps this inert value as data.`,
+      'const inert = 1;',
+      `// ${effectDirective}-next-line effect/floatingEffect:off -- the adapter keeps this inert value as data.`,
+      'const prefixed = 2;',
+      `const serviceKey = '${effectDirective}/Service';`,
+    ].join('\n'),
+  },
+  {
+    accepted: true,
+    name: 'named Stryker mutator classifications',
+    source: [
+      '// Stryker disable next-line StringLiteral: the label is unobservable in this fixture.',
+      "const label = 'ready';",
+      '// Stryker disable next-line ConditionalExpression, EqualityOperator: the platform branch is unobservable in this fixture.',
+      'const ready = label === label;',
     ].join('\n'),
   },
   {
@@ -169,10 +194,69 @@ const directiveCases: readonly {
     name: 'non-expiring TypeScript exceptions',
     source: '// @ts-ignore -- this escape does not expire.\n',
   },
+  ...[
+    ['lowercase', 'all'],
+    ['capitalized', 'All'],
+    ['listed', 'StringLiteral, all'],
+  ].map(([name, mutators]) => ({
+    accepted: false,
+    name: `the ${name} Stryker wildcard`,
+    source: `// Stryker disable next-line ${mutators}: the platform branch is unobservable in this fixture.\n`,
+  })),
   {
     accepted: false,
-    name: 'unreasoned Stryker classifications',
-    source: '// Stryker disable next-line all\n',
+    name: 'unreasoned named Stryker classifications',
+    source: '// Stryker disable next-line StringLiteral\n',
+  },
+  {
+    accepted: false,
+    name: 'ranged named Stryker classifications',
+    source: '// Stryker disable StringLiteral: the range hides every later literal.\n',
+  },
+  {
+    accepted: false,
+    name: 'file-wide Effect wildcard suppressions',
+    source: `// ${effectDirective} *:off\n`,
+  },
+  {
+    accepted: false,
+    name: 'file-wide Effect rule suppressions',
+    source: `/** ${effectDirective} floatingEffect:skip-file */\n`,
+  },
+  {
+    accepted: false,
+    name: 'wildcard Effect next-line suppressions',
+    source: `// ${effectDirective}-next-line *:off -- every diagnostic on the line disappears.\n`,
+  },
+  {
+    accepted: false,
+    name: 'reasonless Effect next-line suppressions',
+    source: `// ${effectDirective}-next-line floatingEffect:off\n`,
+  },
+  {
+    accepted: false,
+    name: 'multi-rule Effect next-line suppressions',
+    source: `// ${effectDirective}-next-line floatingEffect:off anyUnknownInErrorContext:off -- two diagnostics share one reason.\n`,
+  },
+  {
+    accepted: false,
+    name: 'Effect severity downgrades',
+    source: `// ${effectDirective}-next-line floatingEffect:warning -- a warning does not fail the gate.\n`,
+  },
+  {
+    accepted: false,
+    name: 'block Effect next-line suppressions',
+    source: `/* ${effectDirective}-next-line floatingEffect:off -- the block form is not the shared protocol. */\n`,
+  },
+  {
+    accepted: false,
+    name: 'Effect directives in string contents',
+    source: `const note = '${effectDirective} *:off';\n`,
+  },
+  {
+    accepted: false,
+    name: 'Effect directives inside a suppression reason',
+    source: `// ${effectDirective}-next-line floatingEffect:off -- the reason carries ${effectDirective} *:off\n`,
   },
 ];
 
@@ -218,6 +302,29 @@ test('the directive scanner discovers every JavaScript-like tooling extension', 
   }
 });
 
+test('the directive scanner skips generated output only at the project root', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-directive-roots-'));
+
+  try {
+    for (const reports of ['reports', 'src/reports']) {
+      await mkdir(path.join(directory, reports), { recursive: true });
+      await writeFile(
+        path.join(directory, reports, 'reasonless.ts'),
+        '// eslint-disable-next-line no-console\n',
+        'utf8',
+      );
+    }
+
+    const result = await runScript('../scripts/check-directives.mjs', [], directory);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      'src/reports/reasonless.ts:1: use only // eslint-disable-next-line <rule>[, <rule>] -- <reason>\n',
+    );
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
 function mutant(status: string, testsCompleted?: number): object {
   return {
     id: `mutant-${status}`,
@@ -233,7 +340,9 @@ function mutationReport(
   options: {
     readonly bunTimeout?: number;
     readonly concurrency?: number;
+    readonly excludedMutations?: readonly string[];
     readonly force?: boolean;
+    readonly ignoreStatic?: boolean;
     readonly inPlace?: boolean;
     readonly incremental?: boolean;
     readonly timeoutMS?: number;
@@ -244,9 +353,11 @@ function mutationReport(
       bun: { timeout: options.bunTimeout ?? 60000 },
       concurrency: options.concurrency ?? 4,
       force: options.force ?? true,
+      ignoreStatic: options.ignoreStatic ?? false,
       inPlace: options.inPlace ?? false,
       incremental: options.incremental ?? true,
       jsonReporter: { fileName: 'reports/mutation/mutation.json' },
+      mutator: { excludedMutations: options.excludedMutations ?? [] },
       timeoutMS: options.timeoutMS ?? 30000,
     },
     files: {
@@ -402,6 +513,18 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
         name: 'short-bun-timeout',
         report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { bunTimeout: 10000 }),
       },
+      {
+        accepted: false,
+        mode: 'full',
+        name: 'ignored-static-mutants',
+        report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { ignoreStatic: true }),
+      },
+      {
+        accepted: false,
+        mode: 'full',
+        name: 'excluded-mutators',
+        report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { excludedMutations: ['StringLiteral'] }),
+      },
       { accepted: false, mode: 'full', name: 'mixed-malformed-file', report: malformedFile },
       { accepted: false, mode: 'full', name: 'mixed-malformed-mutant', report: malformedMutant },
     ] as const;
@@ -421,7 +544,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
   }
 });
 
-test('the install age gate has no expired exceptions', async () => {
+test('the install age gate has no exceptions', async () => {
   const config = await Bun.file(new URL('../bunfig.toml', import.meta.url)).text();
 
   expect(config).toContain('minimumReleaseAge = 259200');
@@ -461,6 +584,8 @@ test('static analysis and mutation use the complete application source extension
 
   expect(knip).toContain(`"entry": ["${compositionRootSourceGlob}"`);
   expect(knip).toContain(`"project": ["${applicationSourceGlob}"`);
+  expect(knip).toContain('"tests/**/*.test.{cts,mts,ts,tsx}"]');
+  expect(knip).toContain('"tests/**/*.{cts,mts,ts,tsx}"]');
   expect(mutationPatterns).toContain(`'${applicationSourceGlob}'`);
   expect(mutationPatterns).toContain(`'${compositionRootGlob}'`);
   expect(stryker).toContain("globSync('tests/**/*.test.{cts,mts,ts,tsx}')");

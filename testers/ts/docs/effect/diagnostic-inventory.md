@@ -70,8 +70,8 @@ one without reviewing the listed semantic effect and running the boundary test.
 `schemaSyncInEffect`, `scopeInLayerEffect`, `missingEffectServiceDependency`,
 and `nonObjectEffectServiceType` analyze only Effect v3 code in 0.87.5, so this
 profile leaves them unconfigured. `Layer.effect` excludes `Scope` from its
-requirements by construction; a synchronous Schema decode inside a workflow is
-a review item under EFF-020.
+requirements by construction; a local lint rule blocks a synchronous Schema
+codec called directly in an Effect body under EFF-020.
 
 ## Exact harness facts
 

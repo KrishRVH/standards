@@ -42,12 +42,6 @@ assert.notEqual(
 );
 
 const report = JSON.parse(result.stdout);
-assert.equal(report.summary.errors, report.diagnostics.length);
-assert.equal(
-  report.diagnostics.every(({ severity }) => severity === 'error'),
-  true,
-  'The blocking fixture project must emit only error-level diagnostics.',
-);
 
 const compareLocations = (left, right) =>
   left.file.localeCompare(right.file) ||

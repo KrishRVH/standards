@@ -53,8 +53,9 @@ boundary, such as an exported service or workflow operation, and with
 function that only returns `Effect.gen` is the long form of either. Keep IDs,
 URLs, payloads, and user text out of span names.
 
-Give `Effect.fn` a generator body and pass whole-operation combinators as
-further arguments rather than piping its result:
+Give an `Effect.fn` that sequences steps a generator body, and pass
+whole-operation combinators as further arguments rather than piping its
+result:
 
 ```ts
 export const loadProfile = Effect.fn('profiles.load')(

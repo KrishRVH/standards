@@ -31,8 +31,8 @@ function checkedTarget(id: string, input: string): CheckedEndpointTarget {
   return { id, origin: url.origin, url };
 }
 
-function healthy(target: CheckedEndpointTarget, status = 204): EndpointHealthy {
-  return { _tag: 'EndpointHealthy', id: target.id, status };
+function healthy(target: CheckedEndpointTarget): EndpointHealthy {
+  return { _tag: 'EndpointHealthy', id: target.id, status: 204 };
 }
 
 function oneTarget(id = 'primary-api', url = 'https://example.com/health') {

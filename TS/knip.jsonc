@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/main.{cts,mts,ts,tsx}", "scripts/*.mjs", "tests/**/*.test.ts"],
-  "project": ["src/**/*.{cts,mts,ts,tsx}", "scripts/**/*.mjs", "tests/**/*.ts"],
+  "entry": ["src/main.{cts,mts,ts,tsx}", "scripts/*.mjs", "tests/**/*.test.{cts,mts,ts,tsx}"],
+  "project": ["src/**/*.{cts,mts,ts,tsx}", "scripts/**/*.mjs", "tests/**/*.{cts,mts,ts,tsx}"],
   // Knip infers this package name from Stryker's `testRunner: "bun"`; the
   // actual runner plugin, @hughescr/stryker-bun-runner, is declared and used.
   "ignoreDependencies": ["@stryker-mutator/bun-runner"],

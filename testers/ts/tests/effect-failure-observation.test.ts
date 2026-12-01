@@ -49,39 +49,83 @@ test('one handling boundary observes a propagated failure once while layered obs
   }
 });
 
-test('the telemetry projector keeps allowlisted classification and drops unsafe provider detail', () => {
-  const failure: OperationalFailure = {
-    _tag: 'ProviderTimeout',
-    attempts: 3,
-    operation: 'profile.load',
-    resource: 'profile-provider',
-    unsafeDetail: {
-      headers: { authorization: 'Bearer credential-value' },
-      message: 'provider-text-value',
-      requestBody: '{"private":"request-body-value"}',
-      sql: 'SELECT secret-column FROM private-table',
-      url: 'https://provider.example/path?token=query-value',
-    },
-  };
+const unsafeContext = {
+  operation: 'profile.load',
+  resource: 'profile-provider',
+  unsafeDetail: { headers: { authorization: 'Bearer credential-value' } },
+};
+const safeContext = { operation: 'profile.load', resource: 'profile-provider' };
 
-  const diagnostic = projectOperationalFailure(failure);
-  const serialized = JSON.stringify(diagnostic);
+// The record type fails the type gate when a failure variant has no case here.
+const projections: Record<
+  OperationalFailure['_tag'],
+  readonly (readonly [OperationalFailure, SafeFailureDiagnostic])[]
+> = {
+  AuthenticationDependencyFailure: [
+    [
+      { _tag: 'AuthenticationDependencyFailure', ...unsafeContext },
+      { failureKind: 'authentication-failure', ...safeContext },
+    ],
+  ],
+  ProtocolFailure: [
+    [
+      { _tag: 'ProtocolFailure', operation: 'profile.load', unsafeDetail: unsafeContext.unsafeDetail },
+      { failureKind: 'protocol-failure', operation: 'profile.load' },
+    ],
+  ],
+  ProviderInvalidResponse: [
+    [
+      { _tag: 'ProviderInvalidResponse', status: 399, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext },
+    ],
+    [
+      { _tag: 'ProviderInvalidResponse', status: 400, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext, statusClass: '4xx' },
+    ],
+    [
+      { _tag: 'ProviderInvalidResponse', status: 499, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext, statusClass: '4xx' },
+    ],
+    [
+      { _tag: 'ProviderInvalidResponse', status: 500, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext, statusClass: '5xx' },
+    ],
+    [
+      { _tag: 'ProviderInvalidResponse', status: 599, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext, statusClass: '5xx' },
+    ],
+    [
+      { _tag: 'ProviderInvalidResponse', status: 600, ...unsafeContext },
+      { failureKind: 'provider-invalid-response', ...safeContext },
+    ],
+  ],
+  ProviderTimeout: [
+    [
+      { _tag: 'ProviderTimeout', attempts: 3, ...unsafeContext },
+      { attempts: 3, failureKind: 'provider-timeout', ...safeContext },
+    ],
+    [
+      { _tag: 'ProviderTimeout', ...unsafeContext },
+      { failureKind: 'provider-timeout', ...safeContext },
+    ],
+  ],
+  RateLimited: [
+    [
+      { _tag: 'RateLimited', ...unsafeContext },
+      { failureKind: 'rate-limited', ...safeContext },
+    ],
+  ],
+  RetryExhausted: [
+    [
+      { _tag: 'RetryExhausted', attempts: 5, ...unsafeContext },
+      { attempts: 5, failureKind: 'retry-exhausted', ...safeContext },
+    ],
+  ],
+};
 
-  expect(diagnostic).toEqual({
-    attempts: 3,
-    failureKind: 'provider-timeout',
-    operation: 'profile.load',
-    resource: 'profile-provider',
-  });
-  for (const unsafeValue of [
-    'credential-value',
-    'provider-text-value',
-    'request-body-value',
-    'SELECT secret-column',
-    'query-value',
-    'authorization',
-  ]) {
-    expect(serialized).not.toContain(unsafeValue);
+test('the telemetry projector emits exactly the allowlisted classification of every operational failure', () => {
+  for (const [failure, expected] of Object.values(projections).flat()) {
+    expect(projectOperationalFailure(failure)).toStrictEqual(expected);
   }
 });
 

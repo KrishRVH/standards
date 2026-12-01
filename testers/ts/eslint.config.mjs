@@ -20,15 +20,15 @@ const unsupportedJavaScriptSourceFiles = 'src/**/*.{cjs,js,jsx,mjs}';
 export default defineConfig(
   globalIgnores(
     [
-      '**/build/**',
-      '**/coverage/**',
-      '**/dist/**',
-      '**/effect-diagnostics/fixtures/**',
+      'build/**',
+      'coverage/**',
+      'dist/**',
+      'effect-diagnostics/fixtures/**',
       '**/node_modules/**',
-      '**/out/**',
-      '**/reports/**',
-      '**/.stryker-tmp/**',
-      '**/type-tests/**',
+      'out/**',
+      'reports/**',
+      '.stryker-tmp/**',
+      'type-tests/**',
     ],
     'base/global-ignores',
   ),
@@ -207,6 +207,11 @@ export default defineConfig(
       'no-restricted-globals': [
         'error',
         {
+          name: 'queueMicrotask',
+          message:
+            'An unowned microtask escapes structured ownership. Run the work in a fiber that the caller owns and can interrupt.',
+        },
+        {
           name: 'setImmediate',
           message:
             'Unowned immediate work escapes structured ownership. Use Effect scheduling under the owning fiber, or a scoped signal-aware adapter.',
@@ -263,6 +268,27 @@ export default defineConfig(
           ],
         },
       ],
+    },
+  },
+
+  // Expected failures stay typed: no sync codec inside an Effect body, and
+  // every orDie carries a reasoned per-site exception (EFF-003, EFF-020).
+  {
+    name: 'effect/typed-failure-channel',
+    files: [typeScriptSourceFiles],
+    rules: {
+      'standards/no-or-die': 'error',
+      'standards/no-sync-schema-in-effect': 'error',
+    },
+  },
+
+  // A focused or disabled test leaves the run green without its evidence,
+  // and Bun runs a test file from any directory.
+  {
+    name: 'tests/complete-run',
+    files: [sourceFiles],
+    rules: {
+      'standards/no-excluded-tests': 'error',
     },
   },
 

@@ -4,8 +4,9 @@
  * - `mise run ts:mutants:diff` is the incremental inner loop.
  * - A surviving mutant is a review finding with exactly three exits: the
  *   suite gains a test that kills it, the code loses the branch the suite
- *   cannot reach, or a `// Stryker disable next-line all: <reason>` comment
- *   classifies it as unobservable — a wall edit requiring human countersign.
+ *   cannot reach, or a `// Stryker disable next-line <mutator>: <reason>`
+ *   comment classifies it as unobservable — a wall edit requiring human
+ *   countersign.
  * - `thresholds.break` is pinned at the measured floor. The template's 100
  *   fails the gate on any surviving or uncovered mutant; a project that
  *   measures lower pins its own floor, which is then a coarse regression

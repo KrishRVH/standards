@@ -6,7 +6,7 @@ interface ScheduledSleepsService {
 }
 
 class ScheduledSleeps extends Context.Service<ScheduledSleeps, ScheduledSleepsService>()(
-  '@standards/tests/ScheduledSleeps',
+  'project-name/tests/ScheduledSleeps',
 ) {}
 
 /**

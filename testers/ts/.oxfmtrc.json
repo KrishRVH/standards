@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": [".stryker-tmp/", "reports/"],
+  "ignorePatterns": ["/.stryker-tmp/", "/reports/"],
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,

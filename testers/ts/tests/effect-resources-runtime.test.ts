@@ -7,29 +7,29 @@ interface BaseService {
   readonly source: string;
 }
 
-class Base extends Context.Service<Base, BaseService>()('@standards/tests/Base') {}
+class Base extends Context.Service<Base, BaseService>()('project-name/tests/Base') {}
 
 interface DependentService {
   readonly baseSource: string;
 }
 
-class Dependent extends Context.Service<Dependent, DependentService>()('@standards/tests/Dependent') {}
+class Dependent extends Context.Service<Dependent, DependentService>()('project-name/tests/Dependent') {}
 
 interface LeftService {
   readonly value: string;
 }
 
-class Left extends Context.Service<Left, LeftService>()('@standards/tests/Left') {}
+class Left extends Context.Service<Left, LeftService>()('project-name/tests/Left') {}
 
 interface RightService {
   readonly value: string;
 }
 
-class Right extends Context.Service<Right, RightService>()('@standards/tests/Right') {}
+class Right extends Context.Service<Right, RightService>()('project-name/tests/Right') {}
 
-class DuplicateKeyA extends Context.Service<DuplicateKeyA, LeftService>()('@standards/tests/Duplicate') {}
+class DuplicateKeyA extends Context.Service<DuplicateKeyA, LeftService>()('project-name/tests/Duplicate') {}
 
-class DuplicateKeyB extends Context.Service<DuplicateKeyB, RightService>()('@standards/tests/Duplicate') {}
+class DuplicateKeyB extends Context.Service<DuplicateKeyB, RightService>()('project-name/tests/Duplicate') {}
 
 test('duplicate service identifiers alias the same runtime Context entry', () => {
   const context = Context.make(DuplicateKeyA, { value: 'from-a' });
@@ -190,9 +190,8 @@ test('mergeAll sibling output does not satisfy a sibling dependency', async () =
     Dependent,
     Effect.map(Base, ({ source }) => ({ baseSource: source })),
   );
-  // Deliberately wrong topology: this probe proves why the sibling layers cannot
-  // be treated as provider and consumer. The outer Base is the actual provider.
-  // @effect-diagnostics-next-line layerMergeAllWithDependencies:off
+  // The outer Base is the actual provider.
+  // @effect-diagnostics-next-line layerMergeAllWithDependencies:off -- the probe needs the wrong topology to prove that sibling layers are not provider and consumer.
   const incorrectlyMerged = Layer.mergeAll(siblingBase, dependentLive);
   const context = await Effect.runPromise(
     Layer.build(incorrectlyMerged).pipe(Effect.provideService(Base, { source: 'outer' }), Effect.scoped),

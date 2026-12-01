@@ -23,7 +23,7 @@ type CheckState = { checking: boolean; outcome?: EndpointOutcome; error?: string
 type CheckState =
   | { readonly _tag: 'Checking' }
   | { readonly _tag: 'Checked'; readonly outcome: EndpointOutcome }
-  | { readonly _tag: 'CheckFailed'; readonly error: PublicCheckError };
+  | { readonly _tag: 'CheckFailed'; readonly error: PublicCheckFailure };
 ```
 
 `Data.taggedEnum` can generate constructors and matchers when a union has

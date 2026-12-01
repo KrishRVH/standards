@@ -9,8 +9,8 @@ The tested dependency set is exact:
 
 | Package/runtime            | Version |
 | -------------------------- | ------- |
-| `effect`                   | 4.1.5   |
-| `@effect/platform-bun`     | 4.1.5   |
+| `effect`                   | 4.1.7   |
+| `@effect/platform-bun`     | 4.1.7   |
 | `@effect/language-service` | 0.87.5  |
 | TypeScript                 | 6.0.3   |
 | Bun                        | 1.4.5   |
@@ -52,8 +52,8 @@ semantic suites, and locks together, so the profile lands on the new major
 with the same closed feedback loop it has today. Evidence comes from Effect 4
 alone: v3 APIs, examples, and documentation describe a different runtime.
 
-The profile pins TypeScript 6.0.3. `typescript-eslint` 8.73 accepts only
-TypeScript below 6.1. The Stryker Bun runner 1.6 requires TypeScript below 7.
+The profile pins TypeScript 6.0.3. `typescript-eslint` 8.74 accepts only
+TypeScript below 6.1. The Stryker Bun runner 1.7 requires TypeScript below 7.
 `@effect/language-service` targets TypeScript 6. TypeScript 7 needs the
 separate `@effect/tsgo` language service. Upgrade the compiler when those
 consumers support it and the full gate passes.
@@ -149,31 +149,7 @@ runtime/schema identifier.
 
 ## Developer API
 
-Use mise tasks for project workflows:
-
-```sh
-mise run ts:fmt
-mise run ts:fmt:check
-mise run ts:lint
-mise run ts:type
-mise run ts:type-tests:check
-mise run ts:effect:check
-mise run ts:effect:diagnostics:check
-mise run ts:effect:overview
-mise run ts:test
-mise run ts:audit
-mise run ts:knip
-mise run ts:preflight
-mise run ts:mutants
-mise run ts:mutants:diff
-mise run ts:lock
-mise run ts:lock:check
-mise run ts:standards
-mise run ts:standards:check
-mise run ts:lint:secondary
-mise run ts:standards:secondary
-mise run ts:standards:secondary:check
-```
+`mise tasks` lists the project workflows.
 
 `ts:effect:overview` is an orientation command; it should show the exported
 service, its static `layer`, and errors from the canonical fixture. Its output is
@@ -209,13 +185,8 @@ projection types rely on.
 
 `ts:preflight` runs every non-mutation gate before Stryker can touch source.
 `ts:mutants` then audits whether the tests would notice wrong code in Stryker's
-isolated sandbox. Stryker runs only the test files that import `src/` directly,
-because every static mutant reruns that whole list; tooling and contract tests
-belong to the preflight gate, and a unit test must import source itself to
-count toward the score. Its `break` threshold is pinned at the measured floor.
-The template's 100 fails on any surviving or uncovered mutant; a project that
-measures lower pins its own floor, a coarse regression alarm under which
-survivors in changed code are dispositioned in review.
+isolated sandbox. The header of `stryker.config.mjs` gives the reasons for its
+test-file selection, `break` floor, timeouts, and worker count.
 
 Both mutation tasks run `stryker.config.mjs` and acquire the project-scoped
 `reports/.stryker-mutation.lock` before replacing the machine report. The lock
@@ -232,22 +203,21 @@ may be newly tested or compatibly reused from Stryker's incremental state.
 
 Because Stryker scores timeouts as detected, the report gate permits at most
 one percent (with a one-mutant minimum allowance); every remaining timeout
-needs investigation and a handoff explanation. Stryker core sizes each mutant
-run's timeout from the measured test time, scaled by its timeout factor, plus
-30 seconds of absolute deviation, and the Bun runner ends the run just before
-it. The 60-second `bun.timeout` budgets only the dry run, which the runner
-extends by a 30-second drain allowance. Mutation concurrency is fixed at four:
-enough workers to keep the sweep short while Bun children and a parallel
-aggregate fixture retain CPU capacity, so ordinary host load cannot cheaply
-improve the score.
+needs investigation and a handoff explanation.
 
 On large projects, swap `ts:mutants` for `ts:mutants:diff` in the PR gate and
-move the full sweep to a scheduled job. The shipped workflow restores and saves
-only `reports/stryker-incremental.json`, fingerprints the tool and
-configuration inputs, and saves state that `ts:mutants:cache:check` finds
-structurally usable after successful or failed gates but not cancelled runs.
-Without that cache, a fresh CI checkout makes `ts:mutants:diff` a cold full
-sweep.
+move the full sweep to a scheduled job. A fresh CI checkout makes
+`ts:mutants:diff` a cold full sweep, so also cache
+`reports/stryker-incremental.json`, and only that file, in that workflow:
+
+- Restore it before the gate and save it after, through separate restore and
+  save actions so that a failed gate still saves.
+- Key it on the tool and configuration inputs:
+  `.config/mise/conf.d/20-ts.toml`, `.config/mise/mise.lock`, `bun.lock`,
+  `bunfig.toml`, `package.json`, `stryker.config.mjs`, and `tsconfig.json`.
+  Add the commit and run so every run saves, and restore by the input prefix.
+- Save only when the run was not cancelled and `ts:mutants:cache:check` finds
+  the state structurally usable.
 
 The recommended fast repair loop is format check, lint, TypeScript, Effect
 diagnostics, semantic tests, audit, knip, incremental mutants, then the
@@ -263,7 +233,7 @@ locked `mise run standards:check` gate for every pull request, every push to
 Pull-request runs cancel superseded work; main-branch runs do not, so a later
 push cannot hide an earlier main failure.
 
-The workflow pins mise 2026.11.14. The configuration's 2026.11.1 minimum is the
+The workflow pins mise 2026.11.16. The configuration's 2026.11.1 minimum is the
 documented compatibility floor, not an instruction for CI to float.
 
 `.github/CODEOWNERS` deliberately assigns every path to the placeholder owner
@@ -291,8 +261,34 @@ assertions (`no-unsafe-type-assertion`, `consistent-type-assertions`): a value
 proves conformance with `satisfies`, and a cast is earned only inside a
 validated boundary adapter per EFF-030 and the
 [type discipline guide](docs/effect/type-discipline.md). Project-local rules
-preserve the state, ambient-runtime, ESM-only, TypeScript-source-only, default
-export, and TypeScript emit-syntax walls that are part of this profile.
+preserve the ESM-only, TypeScript-source-only, default export, and TypeScript
+emit-syntax walls that are part of this profile, plus two walls with a
+defined reach:
+
+- State: rejects module-scope `let`, a static field that is not `readonly`,
+  and assignment, update, or `delete` through a module-scope `const`, class,
+  or function, or through an import of project or package code. A host
+  object such as `process` is outside this rule, global or imported. A
+  collection method such as `set` or `push` counts as mutation only on a
+  collection the file constructs with an array literal or `new Map`, `Set`,
+  `WeakMap`, `WeakSet`, or `Array`: a module-scope `const`, a property of its
+  object literal, or a static field. An immutable API such as `HashMap.set`
+  stays legal. Mutation through an alias, a helper, `Object.assign`, a
+  destructuring assignment, a class expression, an object built by a function
+  call, or a collection method on a deeper member chain is a review item.
+- Test evidence: rejects focused and disabled `bun:test` registrations in
+  every linted file, on an imported registrar or a Bun global: `.only`,
+  `.skip`, `.todo`, `.if`, `.skipIf`, `.todoIf`, `.failing`,
+  `.failingIf`, and the `x`-prefixed skipping aliases such as `xit`. A
+  registrar reached through a local alias is a review item.
+
+The [enforcement map](docs/effect/enforcement.md) states what the
+ambient-runtime rule blocks under EFF-016, EFF-024, and EFF-026 and what the
+typed-failure rules block under EFF-003 and EFF-020, each with its manual
+remainder. The ambient-runtime rule follows a global, `globalThis`, a `const`
+alias, destructuring, and a `bun` or `node:process` import or named
+re-export. It also rejects `process.chdir`, which mutates process-global
+state.
 
 `skipLibCheck` is false. This costs some feedback time but checks dependency
 declarations. Re-enable it only after measuring a material project-specific
@@ -308,8 +304,7 @@ its ecosystem or editor compatibility. It shares the local semantic rules and
 the canonical `eslint-disable-next-line <rule> -- <reason>` exception syntax.
 Use `mise run ts:standards:secondary` and
 `mise run ts:standards:secondary:check` only after deliberately selecting that
-workflow. The catalog runs its repair and check loop on an isolated copy so
-formatter differences never rewrite the canonical Oxc fixture.
+workflow.
 
 The catalog maintains and validates both lint-and-format workflows, but a
 copied profile's default gate runs only the primary workflow. The primary
@@ -317,24 +312,21 @@ standards gate also owns type checks, tests, audits, knip, and mutation testing.
 Do not run both repair loops over one working tree. The catalog's root
 `standards:eslint-prettier:check` task proves that the secondary workflow
 accepts the canonical source, converges in scratch space, and then checks its
-own output. After any tool-version change, run
-`mise run ts:lock` and the relevant standards gate.
+own output.
 
 ## Runtime note
 
 `bunfig.toml` sets `[run] bun = true`, so package scripts and `node` shebang
 subprocesses resolve through Bun's PATH shim. Mutation orchestration and tests
-also run under Bun. Stryker core 10.1.1 and Bun runner 1.6.0 pass the full
+also run under Bun. Stryker core 10.1.1 and Bun runner 1.7.2 pass the full
 fixture together. Keep this pairing covered by the full mutation gate when
 upgrading either tool.
 
-`bunfig.toml` also pins install posture: new dependencies land exact, and
-`minimumReleaseAge` delays newly resolved versions for three days. OpenSSF
-reports that most malicious packages are classified by OSV.dev within that
-window; the delay does not revalidate locked versions or guarantee registry
-removal. The emergency path for a critical patch younger than the window is a
-per-package entry in `minimumReleaseAgeExcludes` — a wall edit that
-requires human countersign and gets removed once the window passes.
+`bunfig.toml` also pins install posture and records why: new dependencies land
+exact, and `minimumReleaseAge` delays newly resolved versions for three days.
+The emergency path for a critical patch younger than the window is one
+`bun update --minimum-release-age-excludes=<package>` run, which requires human
+countersign; `bunfig.toml` carries no exception list.
 
 Long-running Bun programs use `BunRuntime.runMain`. Framework applications
 instead build one application-owned `ManagedRuntime`, dispose it at application

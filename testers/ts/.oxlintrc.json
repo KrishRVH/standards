@@ -5,15 +5,15 @@
     "es2024": true
   },
   "ignorePatterns": [
-    "**/build/**",
-    "**/coverage/**",
-    "**/dist/**",
-    "**/effect-diagnostics/fixtures/**",
+    "build/**",
+    "coverage/**",
+    "dist/**",
+    "effect-diagnostics/fixtures/**",
     "**/node_modules/**",
-    "**/out/**",
-    "**/reports/**",
-    "**/.stryker-tmp/**",
-    "**/type-tests/**"
+    "out/**",
+    "reports/**",
+    ".stryker-tmp/**",
+    "type-tests/**"
   ],
   "plugins": [],
   "jsPlugins": [
@@ -252,7 +252,8 @@
       "files": ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
       "rules": {
         "no-duplicate-imports": "error",
-        "standards/no-default-export": "error"
+        "standards/no-default-export": "error",
+        "standards/no-excluded-tests": "error"
       }
     },
     {
@@ -458,8 +459,14 @@
       "files": ["src/**/*.{cts,mts,ts,tsx}"],
       "rules": {
         "standards/no-ambient-runtime": "error",
+        "standards/no-or-die": "error",
+        "standards/no-sync-schema-in-effect": "error",
         "no-restricted-globals": [
           "error",
+          {
+            "name": "queueMicrotask",
+            "message": "An unowned microtask escapes structured ownership. Run the work in a fiber that the caller owns and can interrupt."
+          },
           {
             "name": "setImmediate",
             "message": "Unowned immediate work escapes structured ownership. Use Effect scheduling under the owning fiber, or a scoped signal-aware adapter."
