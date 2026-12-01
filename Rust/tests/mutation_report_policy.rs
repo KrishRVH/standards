@@ -1,6 +1,6 @@
 //! Executable contract for cargo-mutants report evidence.
 
-use std::env::{self, VarError};
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ const CARGO_MUTANTS_VERSION: &str = "27.1.0";
 const REPORT_DIRECTORY_VARIABLE: &str = "MUTATION_REPORT_DIRECTORY";
 const REPORT_MODE_VARIABLE: &str = "MUTATION_REPORT_MODE";
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Counts {
     caught: u64,
     missed: u64,
@@ -317,12 +317,6 @@ fn rejects_inconsistent_and_all_unviable_reports() {
 fn verify_configured_report() {
     let mode = env::var(REPORT_MODE_VARIABLE);
     let report_directory = env::var(REPORT_DIRECTORY_VARIABLE);
-    if matches!(
-        (&mode, &report_directory),
-        (Err(VarError::NotPresent), Err(VarError::NotPresent))
-    ) {
-        return;
-    }
     let mode = ReportMode::parse(&mode.expect("mutation report mode must be present"))
         .expect("mutation report mode must be full or diff");
     let report_directory =

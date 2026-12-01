@@ -41,6 +41,10 @@ primitives need a deliberate profile adaptation; see [the profile boundary](READ
   snapshot sharing are fine.
 - In async code, move blocking work off executor threads and bound CPU work
   between yield points.
+- Clocks and randomness arrive as arguments or event fields; the composition
+  root or an adapter reads them under a reasoned `clippy::disallowed_methods`
+  expectation, after adding a reader `clippy.toml` does not list to
+  `disallowed-methods`.
 
 ## Invariants and errors
 
@@ -94,14 +98,15 @@ release what the value owns, including best-effort removal of local files as
 
 ## Exceptions and workspace policy
 
-`#[allow]` is forbidden. Use one lint in a reasoned
-`#[expect(lint, reason = "...")]` on the smallest enclosing statement or item.
+`#[allow]` and `#[warn]` are forbidden. Use one lint, under its current name,
+in a reasoned `#[expect(lint, reason = "...")]` on the smallest enclosing
+statement or item.
 Name the invariant that holds and why restructuring would be worse.
-Expectations on lint groups or several lints, crate-level expectations
-outside test targets, and expectations of a panic lint such as
-`clippy::unwrap_used` on a whole module, `impl`, or `trait` outside test code
-silence too much;
-`tests/allow_policy.rs` rejects them.
+`tests/allow_policy.rs` rejects a blank reason, a lint group, several lints in
+one attribute, a crate-level expectation outside test targets, and an
+expectation of a panic lint such as `clippy::unwrap_used` or of a
+`clippy::disallowed_*` lint on a whole module, `impl`, or `trait` outside test
+code.
 Stale expectations fail the lint gate. Lint levels come only from
 `[workspace.lints]` and reasoned expectations; `rust:policy` rejects inherited
 compiler flags and Cargo configuration that lower them.
@@ -110,10 +115,11 @@ For a justified panic assertion, use `expect` with a message naming the
 invariant. Clippy's test exemptions cover `#[test]` functions, items under a
 `#[cfg(test)]` attribute, and every target whose crate root lies under the
 workspace root's `tests/` directory: they may print, and may unwrap, expect,
-panic, and index on invariants they establish. Keep production targets out of
-that directory. Other test code, such as an integration-test helper in a member
-crate, has no exemption. There, a fallible helper returns `Result`. No test
-exemption covers arithmetic, and test code takes no arithmetic expectation.
+panic, and index on invariants they establish. `tests/allow_policy.rs` rejects
+a non-test target there. Other test code, such as an integration-test helper
+in a member crate, has no exemption. There, a fallible helper returns
+`Result`. No test exemption covers arithmetic, and test code takes no
+arithmetic expectation.
 Prefer literal expected values. Where Clippy reports test arithmetic, use
 `checked_` methods, with `expect` naming the invariant where a test exemption
 applies and `?` in a `Result`-returning helper elsewhere. Only a test of an
@@ -143,11 +149,14 @@ A property must test the contract rather than reimplement the function.
 Pin any intermittently killed mutant with a deterministic example test.
 
 A surviving mutant needs a test that kills it, removal of unreachable code,
-or a per-site `#[mutants::skip]` with a source reason explaining why no test
-can distinguish it. The first skip adds `mutants = "0.0.4"` as a regular
-dependency; remove it when the last skip disappears. Classification and
-coarser configuration exclusions require human approval. Carry classifications
-and their reasons into the handoff.
+or `#[mutants::skip(reason = "...")]` on that one function, saying why no test
+can distinguish it; `tests/allow_policy.rs` rejects every other
+`mutants::skip` form. The
+first skip adds `mutants = "0.0.4"` as a regular dependency; remove it when the
+last skip disappears. The mutation tasks ignore `.cargo/mutants.toml`, so a
+coarser exclusion changes the pinned task line and its policy test.
+Classification and coarser exclusions require human approval. Carry
+classifications and their reasons into the handoff.
 
 The full gate requires executed mutation evidence. Read [mutation operation
 and stale-lock recovery](README.md) before changing report paths, mutation
@@ -162,12 +171,9 @@ dependencies; `rust:machete` and `rust:unused-deps` check unused regular
 dependencies, and `rust:unused-deps` also checks build dependencies. Review
 dev-dependency use separately and report duplicate-version warnings.
 
-For a non-trivial change, obtain an independent read-only review of tests,
-changed code, exceptions, and affected contracts. Add focused reviewers when
-risk or breadth warrants them. Verify material findings with source evidence
-or a regression test; record unresolved design questions explicitly.
-
-Explain enforcement changes and get human approval for relaxations. Report
-the checked revision, behavior proved, commands run, and remaining findings.
-Recheck affected evidence after further edits. Bots advise, gates block, and
-humans merge.
+The shared guide owns review and the handoff report. The review also covers
+exceptions; add focused reviewers when risk or breadth warrants them. Verify
+material findings with source evidence or a regression test; record
+unresolved design questions explicitly. Explain enforcement changes and get
+human approval for relaxations. Recheck affected evidence after further
+edits.

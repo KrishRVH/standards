@@ -65,22 +65,25 @@ Cargo tasks share one build-directory lock, so the gate runs Clippy, the
 unused-dependency check, the documentation build, the tests, and the package
 check in a fixed order. `rust:policy` and cargo-mutants run beside them with
 formatting, cargo-deny, and cargo-machete. cargo-mutants builds in its own copy of the tree.
-`rust:policy`'s `cargo test` builds take the shared lock, and the rest of its
-time goes to the lock self-test's shutdown timeouts and to Clippy on the
-lint-wall probe, which uses a separate target directory.
 
 The baseline pins Rust, uses edition 2024, forbids local unsafe code, requires
 documented public API with `Debug` implementations, denies rustdoc warnings,
 checks doctests, and runs Clippy for every workspace target and feature with
 warnings promoted to failures. The lint wall lives in `[workspace.lints]` so
 member crates inherit it via `[lints] workspace = true`; its comments name the
-invariant each group defends. Panic-class lints, the print macros, and the
-shared-mutable-state primitives that `clippy.toml` disallows are denied. Test
+invariant each group defends. Panic-class lints, the print macros, and code
+under `#[cfg(not(test))]`, which no test runs, are denied. So are the
+shared-mutable-state primitives, clock reads, and `rand` draws that
+`clippy.toml` disallows. Clippy flags only the `cfg` attribute itself;
+`cfg!(not(test))` and `#[cfg_attr(test, cfg(false))]` make the same split
+and are review items. Test
 code gets only the exemptions that the `allow-*-in-tests` knobs in
 `clippy.toml` grant; `AGENTS.md` states their boundary. Clippy grants them to
 every target whose crate root lies under the workspace root's `tests/`
-directory, whatever its Cargo target kind, and no check keeps production
-targets out of it. Clippy does not report arithmetic inside `#[test]` bodies,
+directory, whatever its Cargo target kind, so `tests/allow_policy.rs` rejects
+a workspace target there whose kind is not `test`. It compares the path Cargo
+reports, as Clippy does, so a symlinked directory under `tests/` counts.
+Clippy does not report arithmetic inside `#[test]` bodies,
 though it does in helpers and `proptest!` bodies (rust-clippy#13845); an
 unmarked control in the lint-wall probe fails the proof when that changes. `clippy.toml` turns off Clippy's exported-API
 exemption, so its API-shape lints cover `pub` items too.
@@ -93,14 +96,21 @@ Excluded packages and external dependencies are outside that inheritance check.
 same test parses every first-party Rust source with Rust token and attribute
 parsers and rejects outer, crate-inner, multiline, and `cfg_attr`-nested
 `#[allow]` attributes, including raw `r#allow` spellings and literal attributes
-inside macro bodies. It also rejects direct, repeated, and `cfg_attr`-nested
-attribute-metavariable emission. Fixed `#[doc = $description]` attributes
+inside macro bodies. It rejects `#[warn]` attributes the same way, because
+`#![warn(warnings)]` in source outranks the gate's `-D warnings` and a `#[warn]`
+on a denied lint then leaves only a warning. It also rejects direct, repeated,
+and `cfg_attr`-nested attribute-metavariable emission. Fixed `#[doc = $description]` attributes
 remain legal because only their documentation value is forwarded. It rejects
-`expect` attributes that name more than one lint, a lint group, or an
-`allow_attributes` lint, and crate-level `#![expect]` attributes at the root of
+`expect` attributes that name more than one lint, a lint group, an
+`allow_attributes` lint, or `renamed_and_removed_lints`, or whose reason is
+blank, and crate-level
+`#![expect]` attributes at the root of
 every workspace target except tests, whose roots still may not expect
 `clippy::arithmetic_side_effects`. A group counts under a soft-renamed alias
-too, such as `clippy::all` for `clippy::default`. Companion tests fail when
+too, such as `clippy::all` for `clippy::default`. rustc applies an expectation
+under a lint's former name to the current lint and reports the rename through
+`renamed_and_removed_lints`, so an expectation of that lint would hide a name
+the scanner's lists do not match. Companion tests fail when
 the pinned toolchain's lint groups no longer match the scanner's list, when the
 toolchain stops silently accepting an alias, and when the lints
 `[workspace.lints.clippy]` denies by name differ from the scanner's panic,
@@ -113,10 +123,14 @@ one a macro names through a metavariable. Test code is a Cargo test target, an
 item under a `cfg` that requires `test`, such as `#[cfg(test)]`,
 `#[cfg(all(test, unix))]`, or a module's leading `#![cfg(test)]`, and a
 function with a `test` attribute such as `#[tokio::test]`. Outside test code,
-the test rejects expectations of a panic lint that cover a module, `impl`, or
-`trait` block, whether an inner `#![expect]` in its body or an outer
-`#[expect]` on the item; in test
-code, it rejects them for `clippy::arithmetic_side_effects`. Outside test
+the test rejects expectations of a panic lint, `clippy::disallowed_types`,
+`clippy::disallowed_methods`, or `clippy::disallowed_macros` that cover a
+module, `impl`, or `trait` block, whether an inner `#![expect]` in its body or
+an outer `#[expect]` on the item; in test
+code, it rejects them for `clippy::arithmetic_side_effects`. A disallowed type
+named in an `impl` or `trait` header has no narrower expectation site than the
+block, so wrap it in a newtype whose definition carries the expectation.
+Outside test
 code, it also rejects calls to `assert!`, `assert_eq!`, and `assert_ne!`,
 including calls in `macro_rules!` bodies and imports that rename them. An
 assertion in a `const` or `static` initializer or an inline `const` block runs
@@ -124,14 +138,17 @@ at compile time and passes unless a closure, function, `async` block, or macro
 definition there holds it.
 
 Stable source tokenization cannot reconstruct arbitrary declarative- or
-procedural-macro output, so a macro that synthesizes an `allow` from split or
+procedural-macro output, so a macro that synthesizes an `allow`, `warn`, or `expect` from split or
 generated tokens remains a prohibited reviewer-owned wall bypass rather than a
 supported exception. Comments and strings containing attribute-shaped text
 remain legal, and vendored dependencies are outside this first-party policy.
 Generated/dependency directories such as `target/` and `vendor/` are excluded
 at each accepted workspace package root, so an ordinary nested source directory
-with the same basename cannot hide compiler inputs. Literal `include!` inputs
-are followed recursively regardless of extension; cycles are harmless.
+with the same basename cannot hide compiler inputs. A module the compiler
+reaches inside one through a `mod` declaration is scanned too. Literal `include!` inputs
+are followed recursively regardless of extension; cycles are harmless. A source
+file that starts with a shebang line fails: rustc skips that line and the
+scanner tokenizes it, so a comment opened there would hide the lines after it.
 In-project source-file and directory symlinks are followed cycle-safely, and
 explicit Cargo lib/bin/test/example/bench and build script paths are scanned
 even without an `.rs` extension. Every resolved first-party target or included
@@ -157,10 +174,10 @@ passes Clippy, every variable Cargo reads flags from, such as `RUSTFLAGS` or
 the Cargo configuration of the project root, its parent directories, and
 `$CARGO_HOME`, with their includes. A Cargo `[env]` entry for `CLIPPY_ARGS`
 fails too, because with `force = true` it replaces the gate's Clippy
-arguments. So does a `CLIPPY_CONF_DIR`, inherited or set by a Cargo `[env]`
-entry, that names a directory other than the project root, because Clippy
-would read that directory's `clippy.toml` instead. `-W` passes because the
-gate's `-D warnings` outranks it.
+arguments. So does any Cargo `[env]` entry for `CLIPPY_CONF_DIR`, and an
+inherited `CLIPPY_CONF_DIR` that names a directory other than the project
+root, because Clippy would read that directory's `clippy.toml` instead. `-W`
+passes because the gate's `-D warnings` outranks it.
 
 The probe package takes `[workspace.lints]`, `edition`, and `rust-version` from
 `Cargo.toml`, resolving workspace-inherited fields, and Clippy reads the
@@ -205,9 +222,25 @@ warning, and only this task denies lint warnings, through
 builds and gets tested.
 
 `rust:mutants` runs the full mutation sweep and runs all workspace tests against
-each mutant. Both lanes clear `mutants.out/` and force cargo-mutants to write
-it under the project root, so neither a previous run nor `.cargo/mutants.toml`
-can leave the verifier reading stale evidence. After cargo-mutants succeeds,
+each mutant. Both lanes pass `--no-config`, so cargo-mutants ignores
+`.cargo/mutants.toml` and no configuration file can exclude mutants or move
+the report. They clear `mutants.out/` and force cargo-mutants to write it under
+the project root, so the verifier never reads a previous run's evidence.
+`tests/allow_policy.rs` pins each lane's cargo-mutants command line in the
+task fragment, so an exclusion flag is a visible edit to the task and its
+policy test; unlike the `rust:lint` proof, the pin does not see a task that
+another mise file redefines. The same test accepts one skip form, the outer
+attribute `#[mutants::skip(reason = "...")]` on a function, and rejects the
+attribute when it is bare, has a blank reason, is nested in `cfg_attr`, is an
+inner attribute, or sits on any other item: cargo-mutants honors a skip
+without a reason, and one on a module or `impl` drops every mutant inside. The
+`mutants` macro ignores its arguments, so the form relies on cargo-mutants
+reading the reasoned attribute from source, and both ways that reliance can
+break fail closed: a `mutants` release that rejects arguments stops compiling,
+and a cargo-mutants release that stops honoring the argument form mutates the
+function and reports survivors. cargo-mutants does not mutate a function
+written inside a macro invocation, so wrapping one hides its mutants without
+a skip; that is a review item. After cargo-mutants succeeds,
 each lane validates its native JSON and outcome lists. The full lane requires
 at least one mutant to have actually run; the diff lane passes without a report
 when the diff selects no mutants. A nonempty all-unviable report fails in either
@@ -241,7 +274,7 @@ dismissal: its approver need not be the code owner. These host settings turn
 "loosening requires human countersign" from an instruction into a gate.
 
 Noisy lints stay relaxed by default; `Cargo.toml` gives the reason for each
-`allow`. The remainder of `clippy::restriction` and `clippy::cargo`, nightly
+`allow`. `clippy::cargo`, the remainder of `clippy::restriction`, nightly
 formatting rules, feature-matrix builds (`cargo-hack`) for cfg-gated fallback
 paths, and, for published libraries, `cargo-semver-checks` and Clippy's
 exported-API exemption remain project-specific choices.

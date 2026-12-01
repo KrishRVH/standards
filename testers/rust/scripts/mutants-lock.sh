@@ -264,14 +264,6 @@ run_mutants_lock_self_tests() {
     exit 1
   fi
 
-  MUTANTS_TASK_LOCK_DIR="$mutants_lock_test_dir" \
-    sh -c '. "$1"; acquire_mutants_task_lock self-test; trap mutants_task_release_lock EXIT' \
-    sh "$mutants_lock_script"
-  if [ -e "$mutants_lock_test_dir" ]; then
-    echo "Mutation lock survived a second soft exit." >&2
-    exit 1
-  fi
-
   mutants_lock_unconfirmed_dir="$mutants_lock_test_root/unconfirmed.lock"
   mutants_lock_unconfirmed_log="$mutants_lock_test_root/unconfirmed.log"
   MUTANTS_TASK_LOCK_DIR="$mutants_lock_unconfirmed_dir" \

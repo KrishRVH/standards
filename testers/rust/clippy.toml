@@ -64,6 +64,17 @@ disallowed-methods = [
     { path = "std::process::abort", reason = "no unwind, no destructors, no message; return an error from main or use the panic path the doctrine already forbids you to reach (AGENTS.md invariants and errors)" },
     { path = "std::boxed::Box::leak", reason = "a deliberate leak is ambient 'static state; own the value on the root model or justify the leak at the use site (AGENTS.md ownership and state)" },
     { path = "std::mem::ManuallyDrop::new", reason = "suppressing Drop is a leak or an ownership dodge; restructure ownership instead (AGENTS.md invariants and errors)" },
+    # Clocks and randomness are inputs (AGENTS.md): a transition that reads
+    # one cannot be replayed. The composition root or an adapter reads them
+    # under `#[expect(clippy::disallowed_methods, reason = "...")]` and passes
+    # the value in. `allow-invalid` keeps the `rand` entries quiet until the
+    # crate and the feature that exports the path enter the graph.
+    { path = "std::time::Instant::now", reason = "the current time is an input; read the clock at the composition root or an adapter and pass the time in as an argument or event field (AGENTS.md ownership and state)" },
+    { path = "std::time::SystemTime::now", reason = "the current time is an input; read the clock at the composition root or an adapter and pass the time in as an argument or event field (AGENTS.md ownership and state)" },
+    { path = "std::time::Instant::elapsed", reason = "elapsed time reads the clock, and the current time is an input; read the clock at the composition root or an adapter and pass the time in as an argument or event field (AGENTS.md ownership and state)" },
+    { path = "std::time::SystemTime::elapsed", reason = "elapsed time reads the clock, and the current time is an input; read the clock at the composition root or an adapter and pass the time in as an argument or event field (AGENTS.md ownership and state)" },
+    { path = "rand::rng", allow-invalid = true, reason = "a random value is an input; draw it at the composition root or an adapter and pass it in as an argument or event field (AGENTS.md ownership and state)" },
+    { path = "rand::random", allow-invalid = true, reason = "a random value is an input; draw it at the composition root or an adapter and pass it in as an argument or event field (AGENTS.md ownership and state)" },
 ]
 
 # enum-variant-size, bool-params, single-char, and too-many-arguments pin

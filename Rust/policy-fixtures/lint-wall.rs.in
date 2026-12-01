@@ -6,7 +6,8 @@ use std::fmt;
 use std::io::{self, Write};
 use std::sync::Arc;
 
-// clippy.toml disallows shared-state types, escape-hatch methods, and macros.
+// clippy.toml disallows shared-state types, escape-hatch methods, clock
+// reads, and macros.
 
 /// Reaches into state through a lock.
 pub fn locked_state() {
@@ -16,6 +17,12 @@ pub fn locked_state() {
 /// Ends the process without unwinding.
 pub fn abort() {
     std::process::abort(); //~ ERROR clippy::disallowed_methods
+}
+
+/// Reads the clock instead of taking the time as an input.
+#[must_use]
+pub fn started() -> std::time::Instant {
+    std::time::Instant::now() //~ ERROR clippy::disallowed_methods
 }
 
 std::thread_local! { //~ ERROR clippy::disallowed_macros
@@ -95,7 +102,8 @@ impl fmt::Display for Label {
 }
 
 // Suppression at the configured rust-version: `allow` is rejected, and an
-// expectation needs a reason and a lint that still fires.
+// expectation needs a reason and a lint that still fires, under its current
+// name.
 
 /// Silences a lint with `allow`.
 #[allow(clippy::arithmetic_side_effects, reason = "probe")] //~ ERROR clippy::allow_attributes
@@ -123,6 +131,17 @@ pub fn explained(value: u8) -> u8 {
 #[must_use]
 pub const fn stale(value: u8) -> u8 {
     value.saturating_add(1)
+}
+
+/// Expects a lint under a former name.
+///
+/// # Panics
+///
+/// Panics when `text` is not a count.
+#[expect(clippy::option_unwrap_used, reason = "probe")] //~ ERROR renamed_and_removed_lints
+#[must_use]
+pub fn renamed(text: &str) -> u8 {
+    text.parse().unwrap()
 }
 
 // Test code may unwrap, expect, index, print, and panic, but arithmetic and

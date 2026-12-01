@@ -45,7 +45,7 @@ const LOWERING_OPTIONS: [&str; 3] = ["--allow", "--force-warn", "--cap-lints"];
 
 /// The sampled wall. Dropping a case from the probe takes a matching edit
 /// here, so a probe stripped of its markers cannot pass.
-const REQUIRED_CODES: [&str; 14] = [
+const REQUIRED_CODES: [&str; 15] = [
     "clippy::disallowed_types",
     "clippy::disallowed_methods",
     "clippy::disallowed_macros",
@@ -60,6 +60,7 @@ const REQUIRED_CODES: [&str; 14] = [
     "clippy::allow_attributes",
     "clippy::allow_attributes_without_reason",
     "unfulfilled_lint_expectations",
+    "renamed_and_removed_lints",
 ];
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]

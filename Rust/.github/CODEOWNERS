@@ -16,5 +16,10 @@
 Cargo.toml @OWNER
 /clippy.toml @OWNER
 /deny.toml @OWNER
+/policy-fixtures/ @OWNER
 /rust-toolchain.toml @OWNER
 /rustfmt.toml @OWNER
+/scripts/ @OWNER
+/tests/allow_policy.rs @OWNER
+/tests/lint_wall.rs @OWNER
+/tests/mutation_report_policy.rs @OWNER

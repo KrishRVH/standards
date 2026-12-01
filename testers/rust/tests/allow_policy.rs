@@ -1,6 +1,7 @@
 //! Executable contract for the first-party Rust source policy: suppression
-//! attributes, expectation scope, assertions outside test code, and workspace
-//! lint inheritance.
+//! attributes, expectation scope, mutation skips, assertions outside test
+//! code, targets under `tests/`, and workspace lint inheritance. It also pins
+//! the cargo-mutants line and transaction steps of both mutation tasks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -61,6 +62,11 @@ const ALLOW_ATTRIBUTE_LINTS: [&str; 2] = [
     "clippy::allow_attributes_without_reason",
 ];
 
+/// rustc applies an expectation that names a lint by a former name to the
+/// lint's current name, which the scanner's lists do not match, and reports the
+/// rename through this lint. Expecting it hides the rename.
+const RENAME_LINT: &str = "renamed_and_removed_lints";
+
 /// The Cargo target kind whose roots may carry a crate-level expectation.
 /// Benches, examples, and build scripts are not test crates.
 const TEST_TARGET_KIND: &str = "test";
@@ -81,11 +87,23 @@ const PANIC_LINTS: [&str; 10] = [
     "clippy::unwrap_used",
 ];
 
+/// The lints that enforce the `disallowed-*` lists in `clippy.toml`: the
+/// state wall, and clocks and randomness as inputs. The workspace denies them
+/// through Clippy's default group, so `[workspace.lints.clippy]` does not
+/// name them. A module-wide expectation of one silences that wall for the
+/// whole module.
+const STATE_WALL_LINTS: [&str; 3] = [
+    "clippy::disallowed_macros",
+    "clippy::disallowed_methods",
+    "clippy::disallowed_types",
+];
+
 /// The other Clippy lints the workspace denies by name. Their findings are not
 /// panic sites, so a module-wide expectation of one stays allowed. Every lint
 /// denied by name sits in this list, `PANIC_LINTS`, or `ALLOW_ATTRIBUTE_LINTS`,
 /// so denying a new one forces that classification.
 const NON_PANIC_LINTS: [&str; 10] = [
+    "clippy::cfg_not_test",
     "clippy::clone_on_ref_ptr",
     "clippy::dbg_macro",
     "clippy::let_underscore_must_use",
@@ -95,7 +113,6 @@ const NON_PANIC_LINTS: [&str; 10] = [
     "clippy::print_stdout",
     "clippy::rc_buffer",
     "clippy::unused_result_ok",
-    "clippy::wildcard_dependencies",
 ];
 
 /// Assertion macros that stay in release builds; `debug_assert!` and its
@@ -107,6 +124,10 @@ const ASSERTION_MACROS: [&str; 3] = ["assert", "assert_eq", "assert_ne"];
 const ITEM_KEYWORDS: [&str; 9] = [
     "enum", "extern", "fn", "impl", "let", "struct", "trait", "type", "use",
 ];
+
+/// The visibility keyword and the qualifiers that may sit between an
+/// attribute and the `fn` of the function it applies to.
+const FUNCTION_QUALIFIERS: [&str; 5] = ["async", "const", "extern", "pub", "unsafe"];
 
 #[derive(Deserialize)]
 struct CargoMetadataDocument {
@@ -147,13 +168,14 @@ struct CodeContext {
     compile_time: bool,
 }
 
-/// The strictest panic-lint expectation among some attributes.
+/// The strictest expectation among some attributes of a lint whose
+/// expectations may not cover a whole module, `impl`, or `trait`.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-enum PanicExpectation {
+enum ScopedExpectation {
     #[default]
     Absent,
-    /// Of a panic lint that test code may expect module-wide.
-    Panic,
+    /// Of a panic or state-wall lint, which test code may expect module-wide.
+    PanicOrStateWall,
     /// Of `clippy::arithmetic_side_effects`, which test code may not expect.
     Arithmetic,
 }
@@ -164,7 +186,7 @@ struct OuterAttributes {
     test: bool,
     /// A `path` attribute, which the source-reference check rejects.
     custom_path: bool,
-    expectation: PanicExpectation,
+    expectation: ScopedExpectation,
 }
 
 /// How much of an item or statement the walk has read.
@@ -229,7 +251,11 @@ struct Attribute {
 struct ModuleFindings {
     /// Each walked file with its context.
     visited: BTreeSet<(PathBuf, CodeContext)>,
+    /// The file of each `mod name;` declaration, at the path the walk found
+    /// it.
+    module_files: BTreeSet<PathBuf>,
     module_expectations: BTreeMap<PathBuf, usize>,
+    mutation_skips: BTreeMap<PathBuf, usize>,
     assertions: BTreeMap<PathBuf, usize>,
     unresolved_modules: BTreeMap<PathBuf, usize>,
 }
@@ -259,7 +285,7 @@ fn allow_violations_in_tokens(tokens: &TokenStream) -> usize {
         if (contains_macro_metavariable(&attribute.tokens) && !fixed_doc_value)
             || attribute.meta.is_some_and(|meta| {
                 meta_contains(&meta, |meta| {
-                    path_is_ident(meta.path(), "allow") || is_broad_expectation(meta)
+                    lowers_lint_levels(meta) || is_broad_expectation(meta) || has_blank_reason(meta)
                 })
             })
         {
@@ -363,8 +389,14 @@ fn meta_contains(meta: &Meta, matches: fn(&Meta) -> bool) -> bool {
         .is_ok_and(|metas| metas.iter().any(|meta| meta_contains(meta, matches)))
 }
 
-/// An expectation must name one lint that is neither a group nor a lint that
-/// keeps `#[allow]` out.
+/// `allow` silences a lint. `warn` lowers a denied one, and `#![warn(warnings)]`
+/// outranks the gate's `-D warnings`, so every warning would then pass.
+fn lowers_lint_levels(meta: &Meta) -> bool {
+    path_is_ident(meta.path(), "allow") || path_is_ident(meta.path(), "warn")
+}
+
+/// An expectation must name one lint that is not a group, a lint that keeps
+/// `#[allow]` out, or the lint that reports a former lint name.
 fn is_broad_expectation(meta: &Meta) -> bool {
     let lints = expected_lints(meta);
     lints.len() > 1
@@ -372,6 +404,7 @@ fn is_broad_expectation(meta: &Meta) -> bool {
             LINT_GROUPS.contains(&lint.as_str())
                 || LINT_GROUP_ALIASES.contains(&lint.as_str())
                 || ALLOW_ATTRIBUTE_LINTS.contains(&lint.as_str())
+                || lint == RENAME_LINT
         })
 }
 
@@ -381,28 +414,55 @@ fn expects_arithmetic(meta: &Meta) -> bool {
         .any(|lint| lint == "clippy::arithmetic_side_effects")
 }
 
+/// An expectation whose reason is blank names no invariant, though it
+/// satisfies `clippy::allow_attributes_without_reason`.
+fn has_blank_reason(meta: &Meta) -> bool {
+    is_expectation(meta)
+        && list_arguments(meta)
+            .iter()
+            .filter_map(reason_text)
+            .any(|reason| reason.trim().is_empty())
+}
+
 /// The lints an `expect` attribute names; empty for any other attribute.
 fn expected_lints(meta: &Meta) -> Vec<String> {
+    if !is_expectation(meta) {
+        return Vec::new();
+    }
+    list_arguments(meta)
+        .iter()
+        .filter_map(|argument| match argument {
+            Meta::Path(path) => Some(path_name(path)),
+            Meta::List(_) | Meta::NameValue(_) => None,
+        })
+        .collect()
+}
+
+/// The arguments of an attribute such as `expect(lint, reason = "...")`;
+/// empty when it has none or they do not parse.
+fn list_arguments(meta: &Meta) -> Vec<Meta> {
     let Meta::List(list) = meta else {
         return Vec::new();
     };
-    if !path_is_ident(&list.path, "expect") {
-        return Vec::new();
-    }
     Punctuated::<Meta, Token![,]>::parse_terminated
         .parse2(list.tokens.clone())
-        .map_or_default(|arguments| {
-            arguments
-                .iter()
-                .filter_map(|argument| match argument {
-                    Meta::Path(path) => Some(lint_name(path)),
-                    Meta::List(_) | Meta::NameValue(_) => None,
-                })
-                .collect()
-        })
+        .map_or_default(|arguments| arguments.into_iter().collect())
 }
 
-fn lint_name(path: &syn::Path) -> String {
+/// The text of a `reason = "..."` argument.
+fn reason_text(argument: &Meta) -> Option<String> {
+    if let Meta::NameValue(pair) = argument
+        && path_is_ident(&pair.path, "reason")
+        && let Expr::Lit(value) = &pair.value
+        && let Lit::Str(reason) = &value.lit
+    {
+        Some(reason.value())
+    } else {
+        None
+    }
+}
+
+fn path_name(path: &syn::Path) -> String {
     path.segments
         .iter()
         .map(|segment| {
@@ -437,10 +497,54 @@ fn is_expectation(meta: &Meta) -> bool {
     path_is_ident(meta.path(), "expect")
 }
 
-fn expects_panic_lint(meta: &Meta) -> bool {
-    expected_lints(meta)
-        .iter()
-        .any(|lint| PANIC_LINTS.contains(&lint.as_str()))
+fn expects_panic_or_state_wall_lint(meta: &Meta) -> bool {
+    expected_lints(meta).iter().any(|lint| {
+        PANIC_LINTS.contains(&lint.as_str()) || STATE_WALL_LINTS.contains(&lint.as_str())
+    })
+}
+
+/// `mutants::skip`, the path cargo-mutants looks for.
+fn is_mutants_skip(meta: &Meta) -> bool {
+    path_name(meta.path()) == "mutants::skip"
+}
+
+/// The one accepted mutation skip: the outer attribute
+/// `#[mutants::skip(reason = "...")]` on a function, with a reason that is not
+/// blank. On a module or `impl`, cargo-mutants drops every mutant inside, and
+/// the `mutants` macro ignores its arguments, so no other check reads the
+/// reason.
+fn is_reasoned_function_skip(trees: &[TokenTree], attribute: &Attribute) -> bool {
+    let reasoned = attribute.meta.as_ref().is_some_and(|meta| {
+        is_mutants_skip(meta)
+            && matches!(
+                list_arguments(meta).as_slice(),
+                [argument] if reason_text(argument).is_some_and(|reason| !reason.trim().is_empty())
+            )
+    });
+    reasoned && !attribute.inner && precedes_function(trees, attribute.end)
+}
+
+/// Whether the attribute whose bracket group is at `end` applies to a
+/// function: only further attributes, a visibility, and qualifiers come
+/// before the `fn`.
+fn precedes_function(trees: &[TokenTree], end: usize) -> bool {
+    let mut index = end.saturating_add(1);
+    loop {
+        match trees.get(index) {
+            Some(TokenTree::Ident(identifier)) if identifier == "fn" => return true,
+            Some(TokenTree::Ident(identifier))
+                if FUNCTION_QUALIFIERS.contains(&identifier.to_string().as_str()) => {},
+            // The scope of `pub(crate)` and the ABI of `extern "C"`.
+            Some(TokenTree::Group(scope)) if scope.delimiter() == Delimiter::Parenthesis => {},
+            Some(TokenTree::Literal(_)) => {},
+            Some(TokenTree::Punct(_)) => match attribute_at(trees, index) {
+                Some(attribute) => index = attribute.end,
+                None => return false,
+            },
+            Some(TokenTree::Ident(_) | TokenTree::Group(_)) | None => return false,
+        }
+        index = index.saturating_add(1);
+    }
 }
 
 /// `#[test]`, a test attribute such as `#[tokio::test]`, or a `cfg` that
@@ -479,12 +583,12 @@ fn count_in(counts: &mut BTreeMap<PathBuf, usize>, path: &Path) {
     *count = count.saturating_add(1);
 }
 
-impl PanicExpectation {
+impl ScopedExpectation {
     fn of(meta: &Meta) -> Self {
         if meta_contains(meta, expects_arithmetic) {
             Self::Arithmetic
-        } else if meta_contains(meta, expects_panic_lint) {
-            Self::Panic
+        } else if meta_contains(meta, expects_panic_or_state_wall_lint) {
+            Self::PanicOrStateWall
         } else {
             Self::Absent
         }
@@ -494,7 +598,7 @@ impl PanicExpectation {
     fn forbidden_module_wide(self, test: bool) -> bool {
         match self {
             Self::Absent => false,
-            Self::Panic => !test,
+            Self::PanicOrStateWall => !test,
             Self::Arithmetic => true,
         }
     }
@@ -702,7 +806,12 @@ impl TokenLevel<'_> {
         let Some(meta) = &attribute.meta else {
             return consumed;
         };
-        let expectation = PanicExpectation::of(meta);
+        if meta_contains(meta, is_mutants_skip)
+            && !is_reasoned_function_skip(&self.trees, &attribute)
+        {
+            count_in(&mut findings.mutation_skips, &self.source.path);
+        }
+        let expectation = ScopedExpectation::of(meta);
         if attribute.inner {
             if self.module_scope && expectation.forbidden_module_wide(self.context.test) {
                 count_in(&mut findings.module_expectations, &self.source.path);
@@ -898,6 +1007,7 @@ impl TokenLevel<'_> {
             count_in(&mut findings.unresolved_modules, &self.source.path);
         }
         for path in files {
+            findings.module_files.insert(path.clone());
             let file = ModuleSource {
                 path,
                 child_directory: child_directory.clone(),
@@ -1104,9 +1214,20 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
     for crate_root in &test_crate_roots {
         walk_crate(crate_root, true, &mut findings)?;
     }
+    // Enumeration prunes `target/` and `vendor/` at a package root, but a
+    // module the compiler reaches there is first-party source.
+    for module_file in &findings.module_files {
+        scan_source_file(module_file, &canonical_root, &mut visited, &mut violations)?;
+    }
     for (path, count) in &findings.module_expectations {
         violations.push(format!(
-            "{} has module-, impl-, or trait-wide expectations of panic lints ({count}); outside test code, put each on the smallest enclosing statement or item, and use checked_ methods for test arithmetic (AGENTS.md)",
+            "{} has module-, impl-, or trait-wide expectations of panic or clippy::disallowed_* lints ({count}); outside test code, put each on the smallest enclosing statement or item, and use checked_ methods for test arithmetic (AGENTS.md)",
+            path.display()
+        ));
+    }
+    for (path, count) in &findings.mutation_skips {
+        violations.push(format!(
+            "{} has mutants::skip attributes that are bare, blank, nested in cfg_attr, inner, or not on a function ({count}); put #[mutants::skip(reason = \"...\")] on the one function whose mutants no test can distinguish (AGENTS.md)",
             path.display()
         ));
     }
@@ -1267,6 +1388,16 @@ fn cargo_workspace_inputs(
         inputs.package_roots.insert(package_root.to_path_buf());
         inputs.enumeration_roots.insert(package_root.to_path_buf());
         for target in &package.targets {
+            let non_test = target.kind.iter().any(|kind| kind != TEST_TARGET_KIND);
+            // Clippy reads the path Cargo passes it, so the path counts as
+            // Cargo reports it, whatever a symlink in it resolves to.
+            if non_test && target.src_path.starts_with(root.join("tests")) {
+                violations.push(format!(
+                    "{} is the root of a {} target under the workspace root's tests/ directory, where Clippy's test exemptions cover every target; keep only test targets there and move this one out (AGENTS.md)",
+                    target.src_path.display(),
+                    target.kind.join(", ")
+                ));
+            }
             if let Some(source) = canonical_workspace_path(
                 &target.src_path,
                 "workspace member target",
@@ -1276,7 +1407,7 @@ fn cargo_workspace_inputs(
                 if let Some(parent) = source.parent() {
                     inputs.enumeration_roots.insert(parent.to_path_buf());
                 }
-                if target.kind.iter().any(|kind| kind != TEST_TARGET_KIND) {
+                if non_test {
                     inputs.non_test_crate_roots.insert(source);
                 } else {
                     inputs.test_crate_roots.insert(source);
@@ -1320,27 +1451,14 @@ fn cargo_target_source_paths(
     canonical_root: &Path,
     violations: &mut Vec<String>,
 ) -> io::Result<Vec<PathBuf>> {
-    let canonical_manifest = match fs::canonicalize(manifest_path) {
-        Ok(path) => path,
-        Err(error) => {
-            violations.push(format!(
-                "{} cannot be resolved: {error}",
-                manifest_path.display()
-            ));
-            return Ok(Vec::new());
-        },
-    };
-    if !canonical_manifest.starts_with(canonical_root) {
-        violations.push(format!(
-            "{} resolves outside canonical project root {}",
-            manifest_path.display(),
-            canonical_root.display()
-        ));
+    let Some(canonical_manifest) =
+        canonical_workspace_path(manifest_path, "Cargo manifest", canonical_root, violations)
+    else {
         return Ok(Vec::new());
-    }
+    };
 
     let source = fs::read_to_string(&canonical_manifest)?;
-    let manifest = match toml::from_str::<toml::Value>(&source) {
+    let root_table = match toml::from_str::<toml::Table>(&source) {
         Ok(manifest) => manifest,
         Err(error) => {
             violations.push(format!(
@@ -1349,13 +1467,6 @@ fn cargo_target_source_paths(
             ));
             return Ok(Vec::new());
         },
-    };
-    let Some(root_table) = manifest.as_table() else {
-        violations.push(format!(
-            "{} does not contain a TOML table",
-            canonical_manifest.display()
-        ));
-        return Ok(Vec::new());
     };
     let Some(manifest_directory) = canonical_manifest.parent() else {
         violations.push(format!(
@@ -1468,30 +1579,30 @@ fn add_cargo_target_path(
     paths.push(manifest_directory.join(path));
 }
 
+/// Whether the source starts with `#!` but not `#![`. rustc drops such a first
+/// line as a shebang unless only comments or whitespace separate `#!` from
+/// `[`, and it counts fewer characters as whitespace than the tokenizer does,
+/// so only `#![` passes. The tokenizer reads the line, so a comment opened on
+/// it would hide the lines after it from the scan.
+fn starts_with_shebang(source: &str) -> bool {
+    source
+        .strip_prefix('\u{feff}')
+        .unwrap_or(source)
+        .strip_prefix("#!")
+        .is_some_and(|rest| !rest.starts_with('['))
+}
+
 fn scan_source_file(
     source_path: &Path,
     canonical_root: &Path,
     visited: &mut BTreeSet<(PathBuf, PathBuf)>,
     violations: &mut Vec<String>,
 ) -> io::Result<()> {
-    let canonical_path = match fs::canonicalize(source_path) {
-        Ok(path) => path,
-        Err(error) => {
-            violations.push(format!(
-                "{} cannot be resolved: {error}",
-                source_path.display()
-            ));
-            return Ok(());
-        },
-    };
-    if !canonical_path.starts_with(canonical_root) {
-        violations.push(format!(
-            "{} resolves outside canonical project root {}",
-            source_path.display(),
-            canonical_root.display()
-        ));
+    let Some(canonical_path) =
+        canonical_workspace_path(source_path, "source file", canonical_root, violations)
+    else {
         return Ok(());
-    }
+    };
     let Some(parent) = source_path.parent() else {
         violations.push(format!("{} has no source directory", source_path.display()));
         return Ok(());
@@ -1504,6 +1615,12 @@ fn scan_source_file(
     }
 
     let source = fs::read_to_string(&canonical_path)?;
+    if starts_with_shebang(&source) {
+        violations.push(format!(
+            "{} starts with a shebang line, which the compiler skips and the policy scanner tokenizes; remove it so both read the same source",
+            canonical_path.display()
+        ));
+    }
     let tokens = match TokenStream::from_str(&source) {
         Ok(tokens) => tokens,
         Err(error) => {
@@ -1518,7 +1635,7 @@ fn scan_source_file(
     let count = allow_violations_in_tokens(&tokens);
     if count != 0 {
         violations.push(format!(
-            "{} has #[allow] attributes, broad #[expect] attributes, or attributes forwarded from macro metavariables ({count}); use one lint in a reasoned #[expect] on the smallest enclosing statement or item (AGENTS.md)",
+            "{} has #[allow] or #[warn] attributes, broad or blank-reason #[expect] attributes, or attributes forwarded from macro metavariables ({count}); use one lint, under its current name, in an #[expect] whose reason names the invariant, on the smallest enclosing statement or item (AGENTS.md)",
             canonical_path.display()
         ));
     }
@@ -1672,6 +1789,77 @@ fn rejects_expectations_on_the_allow_attribute_lints() {
 
         #[cfg_attr(test, expect(clippy::allow_attributes_without_reason, reason = "claimed exception"))]
         fn unexplained_allow() {}
+        "#;
+    assert_eq!(
+        allow_policy_violation_count(source).expect("valid Rust tokens"),
+        2
+    );
+}
+
+#[test]
+fn rejects_expectations_on_the_rename_lint() {
+    // The second attribute is the hole the first would open: rustc reads the
+    // former name as `clippy::unwrap_used`, and the scanner's lists do not.
+    let source = r#"
+        #![expect(renamed_and_removed_lints, reason = "claimed exception")]
+        #![expect(clippy::option_unwrap_used, reason = "claimed exception")]
+        "#;
+    assert_eq!(
+        allow_policy_violation_count(source).expect("valid Rust tokens"),
+        1
+    );
+}
+
+#[test]
+fn rejects_warn_attributes() {
+    let source = r"
+        #![warn(warnings)]
+
+        #[cfg_attr(test, warn(clippy::unwrap_used))]
+        fn conditional() {}
+        ";
+    assert_eq!(
+        allow_policy_violation_count(source).expect("valid Rust tokens"),
+        2
+    );
+}
+
+#[test]
+fn rejects_a_shebang_line_that_hides_source_from_the_scan() {
+    let violations = fixture_violations(
+        "shebang",
+        &[
+            (
+                "src/lib.rs",
+                "\u{feff}#!/usr/bin/env cargo /*\n#![warn(warnings)]\n// */\n",
+            ),
+            // rustc does not skip U+00A0 as whitespace, so this line is a
+            // shebang to it and the start of an attribute to the tokenizer.
+            (
+                "src/spaced.rs",
+                "#!\u{a0}[ /*\n#![warn(warnings)]\n// */ ]\n",
+            ),
+        ],
+    )
+    .expect("fixture project should be readable");
+
+    assert_eq!(violations.len(), 2, "{violations:?}");
+    assert!(
+        violations
+            .iter()
+            .all(|violation| violation.contains("shebang")),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn rejects_expectations_with_blank_reasons() {
+    let source = r#"
+        #[expect(clippy::unwrap_used, reason = "")]
+        fn empty() {}
+
+        #[cfg_attr(test, expect(dead_code, reason = "   "))]
+        fn whitespace() {}
         "#;
     assert_eq!(
         allow_policy_violation_count(source).expect("valid Rust tokens"),
@@ -1918,7 +2106,9 @@ fn rejects_module_wide_panic_expectations_outside_test_code() {
         assert!(
             violations.iter().any(|violation| {
                 violation.contains(file)
-                    && violation.contains(&format!("expectations of panic lints ({count})"))
+                    && violation.contains(&format!(
+                        "expectations of panic or clippy::disallowed_* lints ({count})"
+                    ))
             }),
             "module-wide expectations in {file} were not counted: {violations:?}"
         );
@@ -1971,9 +2161,134 @@ fn rejects_impl_and_trait_wide_panic_expectations_outside_test_code() {
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert!(
         violations[0].contains("src/lib.rs")
-            && violations[0].contains("expectations of panic lints (4)"),
+            && violations[0].contains("expectations of panic or clippy::disallowed_* lints (4)"),
         "impl- and trait-wide expectations were not counted: {violations:?}"
     );
+}
+
+#[test]
+fn rejects_module_impl_and_trait_wide_state_wall_expectations_outside_test_code() {
+    let violations = fixture_violations(
+        "state-wall-expectations",
+        &[(
+            "src/lib.rs",
+            r#"
+            #[expect(clippy::disallowed_types, reason = "claimed module-wide exception")]
+            mod locks {}
+            pub struct Clock;
+            impl Clock {
+                #![expect(clippy::disallowed_methods, reason = "claimed impl-wide exception")]
+            }
+            #[cfg_attr(unix, expect(clippy::disallowed_macros, reason = "claimed trait-wide exception"))]
+            pub trait Ambient {}
+            #[expect(clippy::disallowed_methods, reason = "the composition root reads the clock")]
+            pub fn started() -> std::time::Instant {
+                std::time::Instant::now()
+            }
+            #[cfg(test)]
+            mod tests {
+                #![expect(clippy::disallowed_types, reason = "the tests share one recorder")]
+            }
+            "#,
+        )],
+    )
+    .expect("fixture project should be readable");
+
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert!(
+        violations[0].contains("src/lib.rs")
+            && violations[0].contains("expectations of panic or clippy::disallowed_* lints (3)"),
+        "state-wall expectations were not counted: {violations:?}"
+    );
+}
+
+#[test]
+fn rejects_mutation_skips_outside_the_reasoned_function_form() {
+    let violations = fixture_violations(
+        "mutation-skips",
+        &[(
+            "src/lib.rs",
+            r#"
+            #![mutants::skip(reason = "claimed crate-wide skip")]
+            #[mutants::skip]
+            pub fn bare() {}
+            #[::mutants::skip]
+            pub fn rooted() {}
+            #[mutants::skip(reason = " ")]
+            pub fn blank() {}
+            #[mutants::skip(reason = "claimed skip", other = "argument")]
+            pub fn extra() {}
+            #[cfg_attr(test, mutants::skip(reason = "claimed conditional skip"))]
+            pub fn conditional() {}
+            #[mutants::skip(reason = "claimed module-wide skip")]
+            mod module {}
+            pub struct Driver;
+            #[mutants::skip(reason = "claimed impl-wide skip")]
+            impl Driver {
+                #[mutants::skip(reason = "the delay changes timing, which no test observes")]
+                #[must_use]
+                pub(crate) const fn delay() -> u8 {
+                    1
+                }
+            }
+            pub trait Port {
+                #[mutants::skip(reason = "the default writes a log line no test reads")]
+                async fn log(&self) {}
+            }
+            #[mutants::skip(reason = "the callback forwards to the driver the tests call")]
+            unsafe extern "C" fn callback() {}
+            #[mutants::skip(reason = "claimed constant skip")]
+            pub const HOOK: fn() = bare;
+            "#,
+        )],
+    )
+    .expect("fixture project should be readable");
+
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert!(
+        violations[0].contains("src/lib.rs") && violations[0].contains("not on a function (9)"),
+        "mutation skips were not counted: {violations:?}"
+    );
+}
+
+#[test]
+fn rejects_non_test_targets_under_the_workspace_tests_directory() {
+    let root =
+        policy_fixture_root("tests-directory-targets").expect("fixture root should be creatable");
+    // Clippy also exempts a target it reaches through a symlinked directory.
+    #[cfg(unix)]
+    {
+        for directory in ["linked", "tests"] {
+            fs::create_dir_all(root.join(directory)).expect("directory should be creatable");
+        }
+        std::os::unix::fs::symlink("../linked", root.join("tests/linked"))
+            .expect("directory symlink should be creatable");
+    }
+    let violations = fixture_violations_in(
+        &root,
+        "tests-directory-targets",
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"tests-directory-targets\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[[bin]]\nname = \"tool\"\npath = \"tests/bins/tool.rs\"\n\n[[bin]]\nname = \"linked\"\npath = \"tests/linked/tool.rs\"\n\n[workspace]\n[workspace.lints]\n[lints]\nworkspace = true\n",
+            ),
+            ("src/lib.rs", ""),
+            ("tests/bins/tool.rs", "fn main() {}\n"),
+            ("tests/linked/tool.rs", "fn main() {}\n"),
+            ("tests/integration.rs", ""),
+        ],
+    )
+    .expect("fixture project should be readable");
+
+    assert_eq!(violations.len(), 2, "{violations:?}");
+    for target in ["tests/bins/tool.rs", "tests/linked/tool.rs"] {
+        assert!(
+            violations.iter().any(|violation| {
+                violation.contains(target) && violation.contains("a bin target under")
+            }),
+            "the binary at {target} was not rejected: {violations:?}"
+        );
+    }
 }
 
 #[test]
@@ -2488,7 +2803,7 @@ fn follows_includes_relative_to_each_symlinked_cargo_target() {
         .expect("shared source should be writable");
     fs::write(
         root.join("shared/payload.inc"),
-        "compile_error!(\"include must use the source symlink directory\");",
+        "#[allow(dead_code)]\ncompile_error!(\"include must use the source symlink directory\");",
     )
     .expect("unused canonical sibling should be writable");
     for directory in ["first", "second"] {
@@ -2536,32 +2851,26 @@ fn rejects_opaque_and_out_of_root_cargo_target_paths() {
     let external = root
         .parent()
         .expect("fixture root should have a parent")
-        .join(format!("external-target-{}.inc", std::process::id()));
+        .join("external-target.inc");
     fs::write(&external, "fn external() {}").expect("external target source should be writable");
     fs::write(
         root.join("Cargo.toml"),
-        format!(
-            r#"
-                [package]
-                name = "policy-fixture"
-                version = "0.1.0"
-                edition = "2024"
-                build = true
+        r#"
+            [package]
+            name = "policy-fixture"
+            version = "0.1.0"
+            edition = "2024"
+            build = true
 
-                [lib]
-                path = {{ workspace = true }}
+            [lib]
+            path = { workspace = true }
 
-                [[bin]]
-                name = "external"
-                path = "../{}"
+            [[bin]]
+            name = "external"
+            path = "../external-target.inc"
 
-                [workspace]
-            "#,
-            external
-                .file_name()
-                .and_then(|name| name.to_str())
-                .expect("external fixture name should be UTF-8")
-        ),
+            [workspace]
+        "#,
     )
     .expect("fixture manifest should be writable");
 
@@ -2678,11 +2987,10 @@ fn scans_internal_workspace_targets_without_scanning_external_path_dependencies(
         policy_fixture_root("workspace-member-scope").expect("fixture root should be creatable");
     let member = root.join("vendor/member");
     fs::create_dir_all(&member).expect("internal member directory should be creatable");
-    let dependency_name = format!("external-path-dependency-{}", std::process::id());
     let dependency = root
         .parent()
         .expect("fixture root should have a parent")
-        .join(&dependency_name);
+        .join("external-path-dependency");
     fs::create_dir_all(&dependency).expect("external dependency directory should be creatable");
 
     fs::write(
@@ -2697,23 +3005,21 @@ fn scans_internal_workspace_targets_without_scanning_external_path_dependencies(
     .expect("workspace manifest should be writable");
     fs::write(
         member.join("Cargo.toml"),
-        format!(
-            r#"
-                [package]
-                name = "internal-workspace-member"
-                version = "0.1.0"
-                edition = "2024"
+        r#"
+            [package]
+            name = "internal-workspace-member"
+            version = "0.1.0"
+            edition = "2024"
 
-                [dependencies]
-                external-path-dependency = {{ path = "../../../{dependency_name}" }}
+            [dependencies]
+            external-path-dependency = { path = "../../../external-path-dependency" }
 
-                [lib]
-                path = "compiler-input"
+            [lib]
+            path = "compiler-input"
 
-                [lints]
-                workspace = true
-            "#,
-        ),
+            [lints]
+            workspace = true
+        "#,
     )
     .expect("internal member manifest should be writable");
     fs::write(member.join("compiler-input"), "include!(\"payload.inc\");")
@@ -2820,6 +3126,26 @@ fn scans_cfg_disabled_conventional_modules_in_root_pruned_workspace_members() {
 }
 
 #[test]
+fn scans_modules_the_compiler_reaches_inside_a_pruned_root_directory() {
+    let violations = fixture_violations(
+        "pruned-directory-module",
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"pruned-directory-module\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n[workspace.lints]\n[lints]\nworkspace = true\n",
+            ),
+            ("lib.rs", "mod vendor;\n"),
+            ("vendor/mod.rs", "#![warn(warnings)]\n"),
+            ("vendor/dependency.rs", "#![warn(warnings)]\n"),
+        ],
+    )
+    .expect("fixture project should be readable");
+
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert!(violations[0].contains("vendor/mod.rs"), "{violations:?}");
+}
+
+#[test]
 fn rejects_opaque_includes_and_custom_module_paths() {
     let root = policy_fixture_root("opaque-inputs").expect("fixture root should be creatable");
     fs::write(
@@ -2878,7 +3204,7 @@ fn follows_internal_rust_symlinks_and_rejects_external_targets() {
     let external = root
         .parent()
         .expect("fixture root should have a parent")
-        .join(format!("external-{}", std::process::id()));
+        .join("external");
     fs::write(
         root.join("payload.inc"),
         "#[allow(dead_code)] fn internal() {}",
@@ -2922,7 +3248,7 @@ fn follows_internal_directory_symlinks_and_rejects_external_targets() {
     let external = root
         .parent()
         .expect("fixture root should have a parent")
-        .join(format!("external-directory-{}", std::process::id()));
+        .join("external-directory");
     fs::create_dir_all(&external).expect("external target directory should be creatable");
     fs::write(external.join("payload.rs"), "fn external() {}")
         .expect("external target source should be writable");
@@ -2951,10 +3277,14 @@ fn project_root() -> PathBuf {
         .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from)
 }
 
+/// An empty directory under `target/` for one test's project.
 fn policy_fixture_root(name: &str) -> io::Result<PathBuf> {
     let root = project_root()
         .join("target/allow-policy-fixtures")
-        .join(format!("{}-{name}", std::process::id()));
+        .join(name);
+    if root.exists() {
+        fs::remove_dir_all(&root)?;
+    }
     fs::create_dir_all(&root)?;
     Ok(root)
 }
@@ -2972,14 +3302,22 @@ fn write_fixture_lock(root: &Path, package_names: &[&str]) -> io::Result<()> {
 /// Writes a one-package fixture project with the given files and returns its
 /// policy violations.
 fn fixture_violations(name: &str, files: &[(&str, &str)]) -> io::Result<Vec<String>> {
-    let root = policy_fixture_root(name)?;
+    fixture_violations_in(&policy_fixture_root(name)?, name, files)
+}
+
+/// As `fixture_violations`, in a root that already holds directories or links.
+fn fixture_violations_in(
+    root: &Path,
+    name: &str,
+    files: &[(&str, &str)],
+) -> io::Result<Vec<String>> {
     fs::write(
         root.join("Cargo.toml"),
         format!(
             "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n[workspace.lints]\n[lints]\nworkspace = true\n"
         ),
     )?;
-    write_fixture_lock(&root, &[name])?;
+    write_fixture_lock(root, &[name])?;
     for (path, source) in files {
         let path = root.join(path);
         if let Some(parent) = path.parent() {
@@ -2987,7 +3325,7 @@ fn fixture_violations(name: &str, files: &[(&str, &str)]) -> io::Result<Vec<Stri
         }
         fs::write(path, source)?;
     }
-    project_policy_violations(&root)
+    project_policy_violations(root)
 }
 
 #[test]
@@ -3002,6 +3340,11 @@ fn project_sources_contain_no_policy_violations() {
     );
 }
 
+/// The cargo-mutants line of both mutation lanes: every workspace test runs,
+/// the report lands under the project root, `--no-config` keeps
+/// `.cargo/mutants.toml` from excluding mutants, and no flag excludes any.
+const MUTANTS_COMMAND: &str = "run_mutants_task_child cargo mutants --no-config --output=. --workspace --all-features --test-workspace=true --cargo-arg=--locked";
+
 #[test]
 fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
     let root = project_root();
@@ -3015,23 +3358,8 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
         panic!("the diff Rust mutation task should exist");
     };
 
-    assert!(
-        full.contains("--test-workspace=true"),
-        "the full mutation task must run every workspace test"
-    );
-    assert!(
-        full.lines()
-            .any(|line| line.contains("cargo mutants ") && line.contains("--output=.")),
-        "the full mutation task must force cargo-mutants to write the report under the project root"
-    );
-    assert!(
-        full.contains("sh scripts/verify-mutants.sh full mutants.out"),
-        "the full mutation task must verify post-run outcome evidence"
-    );
     for contract in [
         ". scripts/mutants-lock.sh",
-        "acquire_mutants_task_lock full",
-        "run_mutants_task_child",
         "trap mutants_task_release_lock EXIT",
     ] {
         assert!(
@@ -3039,30 +3367,13 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
             "the full mutation task is missing transaction-lock contract {contract}"
         );
     }
-    assert!(
-        diff.contains("--test-workspace=true"),
-        "the diff mutation task must run every workspace test"
-    );
-    assert!(
-        diff.lines()
-            .any(|line| line.contains("cargo mutants ") && line.contains("--output=.")),
-        "the diff mutation task must force cargo-mutants to write the report under the project root"
-    );
-    assert!(
-        diff.contains("sh scripts/verify-mutants.sh diff mutants.out"),
-        "the diff mutation task must verify post-run outcome evidence"
-    );
     for contract in [
         "refs/remotes/origin/main^{commit}",
         "refs/heads/main^{commit}",
         "$base_ref^{commit}",
         "git merge-base HEAD \"$base_commit\"",
-        "git ls-files --others --exclude-standard",
         "git add -N <path>",
-        "git diff --relative \"$merge_base\" --",
         ". scripts/mutants-lock.sh",
-        "acquire_mutants_task_lock diff",
-        "run_mutants_task_child",
         "mutants_task_release_lock",
     ] {
         assert!(
@@ -3070,7 +3381,24 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
             "the diff mutation task is missing base-resolution contract {contract}"
         );
     }
-    for (lane, task) in [("full", full), ("diff", diff)] {
+    for (lane, task, command) in [
+        ("full", full, MUTANTS_COMMAND.to_owned()),
+        (
+            "diff",
+            diff,
+            format!("{MUTANTS_COMMAND} --in-diff \"$diff_file\""),
+        ),
+    ] {
+        let commands: Vec<&str> = task
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.contains("cargo mutants"))
+            .collect();
+        assert_eq!(
+            commands,
+            [command.as_str()],
+            "the {lane} mutation task must run cargo-mutants with exactly this line; a configuration file or another flag can exclude mutants, and a coarser exclusion needs human approval of the line (AGENTS.md)"
+        );
         let steps = [
             format!("acquire_mutants_task_lock {lane}"),
             "rm -rf mutants.out".to_owned(),

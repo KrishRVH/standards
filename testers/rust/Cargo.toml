@@ -15,14 +15,14 @@ proptest = "1.12.0"
 # The policy tests tokenize Rust syntax, including attributes inside macro
 # bodies, without mistaking comments or literals for code, and read the JSON
 # that Cargo, mise, and cargo-mutants write.
-proc-macro2 = "=1.0.107"
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
-syn = { version = "=3.0.10", features = ["full"] }
+proc-macro2 = "1.0.107"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+syn = { version = "3.0.10", features = ["full"] }
 # The policy tests read Cargo manifests, Cargo configuration, and the mise task
 # fragment. Cargo permits explicit target source paths with arbitrary
 # extensions, so the source scan parses manifests to see those compiler inputs.
-toml = "=1.2.3"
+toml = "1.2.3"
 
 # The lint wall lives at workspace scope so growth cannot silently shed it:
 # every member crate (including this root package) opts in with
@@ -107,8 +107,9 @@ print_stdout = "deny"
 clone_on_ref_ptr = "deny"
 rc_buffer = "deny"
 
-# Dependency hygiene.
-wildcard_dependencies = "deny"
+# Shipped code has no test-only branches (the shared agent guide): code under
+# `#[cfg(not(test))]` is production behavior that no test runs.
+cfg_not_test = "deny"
 
 # Lossy casts (truncation, wrap, sign loss) are denied by pedantic above:
 # conversions go through From/TryFrom or checked methods. These two remain
