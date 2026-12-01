@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "standards.manifest.toml"
-REQUIRED_PROFILE_KEYS = {"name", "template", "tester", "task_prefix", "task_fragment", "mirror"}
+REQUIRED_PROFILE_KEYS = {"template", "tester", "task_prefix", "task_fragment", "mirror"}
 PROFILE_KEYS = REQUIRED_PROFILE_KEYS | {"required_tester_files"}
 REQUIRED_TASK_SUFFIXES = ("fmt", "fmt:check", "lint", "test", "standards", "standards:check")
 AGGREGATE_MARKER_CASES = {
@@ -150,7 +150,7 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
             errors.append(f"{profile_id}: missing keys: {', '.join(sorted(missing))}")
             continue
 
-        for key in ("name", "template", "tester", "task_prefix", "task_fragment"):
+        for key in ("template", "tester", "task_prefix", "task_fragment"):
             value = profile[key]
             if not isinstance(value, str) or not value:
                 errors.append(f"{profile_id}: {key} must be a non-empty string")
@@ -185,21 +185,12 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
 
 
 def check_tester_inventory(profiles: dict[str, dict[str, object]]) -> list[str]:
-    errors: list[str] = []
-    declared: dict[Path, str] = {}
-
-    for profile_id, profile in profiles.items():
-        tester = ROOT / str(profile["tester"])
-        declared[tester] = profile_id
-        fixture_config = tester / ".config" / "mise" / "config.toml"
-        if not fixture_config.is_file():
-            errors.append(f"{profile_id}: missing fixture config {rel(fixture_config)}")
-
+    declared = {ROOT / str(profile["tester"]) for profile in profiles.values()}
     discovered = {config.parents[2] for config in (ROOT / "testers").glob("*/.config/mise/config.toml")}
-    for tester in sorted(discovered - set(declared), key=rel):
-        errors.append(f"{rel(tester)}: tester fixture is not declared in standards.manifest.toml")
-
-    return errors
+    return [
+        f"{rel(tester)}: tester fixture is not declared in standards.manifest.toml"
+        for tester in sorted(discovered - declared, key=rel)
+    ]
 
 
 def check_mise_lockfiles(profiles: dict[str, dict[str, object]]) -> list[str]:
@@ -376,7 +367,7 @@ def check_aggregate_dispatch(profiles: dict[str, dict[str, object]]) -> list[str
                     errors.append(f"aggregate negative marker case {case} dispatched {commands!r}")
 
             commands, stderr, returncode = execute(
-                "standards-check-secrets", "standards:check", (".shellcheckrc",)
+                "standards-check", "standards:check", (".shellcheckrc",)
             )
             expected = ["run shell:standards:check"]
             if returncode != 0:

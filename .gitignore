@@ -33,7 +33,6 @@ pnpm-debug.log*
 # Dependency directories
 node_modules/
 /vendor/
-/testers/**/vendor/
 
 # Generic generated output
 /.gstack/
@@ -122,11 +121,6 @@ mise.*.local.lock
 /.elixir_ls/
 /cover/
 /doc/
-**/_build/
-**/deps/
-**/.elixir_ls/
-**/cover/
-**/doc/
 erl_crash.dump
 rebar3.crashdump
 *.beam
@@ -145,14 +139,11 @@ rebar3.crashdump
 
 # Godot generated output
 /.godot/
-**/.godot/
 *.translation
 
 # Haskell generated output
 /dist-newstyle/
 /.stack-work/
-**/dist-newstyle/
-**/.stack-work/
 cabal.project.local
 cabal.project.local~
 .ghc.environment.*
@@ -241,6 +232,4 @@ __pycache__/
 # Zig generated output
 /.zig-cache/
 /zig-out/
-**/.zig-cache/
-**/zig-out/
 /zig-pkg/

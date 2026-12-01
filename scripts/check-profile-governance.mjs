@@ -157,9 +157,6 @@ function isNormalizedDockerImage(image) {
 
   const lastIndex = segments.length - 1;
   const lastSegment = segments[lastIndex];
-  if (lastSegment === undefined) {
-    return false;
-  }
   const tagSeparator = lastSegment.indexOf(':');
   if (tagSeparator !== -1) {
     if (tagSeparator !== lastSegment.lastIndexOf(':')) {
@@ -173,15 +170,12 @@ function isNormalizedDockerImage(image) {
   }
 
   const firstSegment = segments[0];
-  if (firstSegment === undefined) {
-    return false;
-  }
   if (firstSegment.includes(':')) {
     if (segments.length === 1 || firstSegment.indexOf(':') !== firstSegment.lastIndexOf(':')) {
       return false;
     }
     const [registry, port] = firstSegment.split(':');
-    if (registry === undefined || port === undefined || !/^\d+$/u.test(port)) {
+    if (!/^\d+$/u.test(port)) {
       return false;
     }
     segments[0] = registry;
@@ -195,7 +189,7 @@ function isImmutableActionReference(target) {
   }
   if (target.startsWith('docker://')) {
     const match = IMMUTABLE_DOCKER_ACTION.exec(target);
-    return match !== null && isNormalizedDockerImage(match[1] ?? '');
+    return match !== null && isNormalizedDockerImage(match[1]);
   }
 
   const separator = target.lastIndexOf('@');

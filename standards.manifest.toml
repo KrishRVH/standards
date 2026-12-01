@@ -1,5 +1,4 @@
 [profiles.csharp]
-name = "C#"
 template = "C#"
 tester = "testers/csharp"
 task_prefix = "csharp"
@@ -17,7 +16,6 @@ mirror = [
 ]
 
 [profiles.go]
-name = "Go"
 template = "Go"
 tester = "testers/go"
 task_prefix = "go"
@@ -26,7 +24,6 @@ mirror = [".golangci.yml", "AGENTS.md", "README.md", "go.mod"]
 required_tester_files = ["tests/format_tasks_test.go"]
 
 [profiles.kotlin]
-name = "Kotlin"
 template = "Kotlin"
 tester = "testers/kotlin"
 task_prefix = "kotlin"
@@ -35,7 +32,6 @@ mirror = [".editorconfig", "build.gradle.kts", "detekt.yml", "gradle.properties"
 required_tester_files = ["gradle.lockfile", "gradle/verification-metadata.xml"]
 
 [profiles.markdown]
-name = "Markdown/MDX"
 template = "Markdown"
 tester = "testers/markdown"
 task_prefix = "md"
@@ -56,7 +52,6 @@ mirror = [
 required_tester_files = ["bun.lock"]
 
 [profiles.python]
-name = "Python"
 template = "Python"
 tester = "testers/python"
 task_prefix = "py"
@@ -70,7 +65,6 @@ mirror = [
 ]
 
 [profiles.rust]
-name = "Rust"
 template = "Rust"
 tester = "testers/rust"
 task_prefix = "rust"
@@ -90,7 +84,6 @@ mirror = [
 ]
 
 [profiles.shell]
-name = "Shell"
 template = "Shell"
 tester = "testers/shell"
 task_prefix = "shell"
@@ -107,7 +100,6 @@ mirror = [
 ]
 
 [profiles.swift]
-name = "Swift"
 template = "Swift"
 tester = "testers/swift"
 task_prefix = "swift"
@@ -124,7 +116,6 @@ mirror = [
 ]
 
 [profiles.ts]
-name = "TypeScript"
 template = "TS"
 tester = "testers/ts"
 task_prefix = "ts"
