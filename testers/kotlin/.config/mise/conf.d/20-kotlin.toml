@@ -1,9 +1,6 @@
 [tools]
 java = "temurin-25.0.5.1+2.0.LTS"
-# Stay below Gradle 9.8: the Detekt plugin calls Configuration.setVisible,
-# which 9.8 deprecates, and --warning-mode=fail rejects that deprecation.
-# Detekt's fix is merged but unreleased; move up once a release ships it.
-gradle = "9.7.1"
+gradle = "9.9.3"
 ktlint = "1.8.0"
 
 [tasks."kotlin:fmt"]

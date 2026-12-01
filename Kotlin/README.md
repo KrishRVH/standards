@@ -22,7 +22,7 @@ graphs in one `gradle --no-daemon` build, so Gradle configures the project once
 and leaves no daemon behind.
 
 Detekt is pinned to a 2.0 alpha because that line is tested against JDK 25 and
-Kotlin 2.4. The Kotlin task fragment records why Gradle stays below 9.8.
+Kotlin 2.4.
 
 Generate and commit `gradle.lockfile` and
 `gradle/verification-metadata.xml` after copying; `kotlin:standards:check`
