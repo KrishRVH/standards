@@ -64,6 +64,9 @@ diagnostic name, file, line, severity, and nonzero CLI exit.
 Do not put intentionally invalid HTTP/type examples in the normal compilation
 unit. Use an isolated negative TypeScript project and `@ts-expect-error` or a
 diagnostic harness so adding a residual route error fails until projected.
+A negative fixture proves what it compiles: one that declares its own types
+shows that the compiler configuration rejects the form, and it constrains a
+project export only when it imports that export.
 
 For each explicitly configured LS rule, retain the pinned severity, exit
 behavior, editor/CI match, quick-fix meaning, and false-positive risk. A

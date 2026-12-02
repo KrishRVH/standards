@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Cause, Data, Deferred, Effect, Option, Ref } from 'effect';
 
-import { makeApplicationTaskService } from './support/application-task-service.js';
+import { makeApplicationTaskService } from '../support/application-task-service.js';
 
 class BackgroundTaskFailure extends Data.TaggedError('BackgroundTaskFailure')<{
   readonly operation: string;

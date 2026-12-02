@@ -9,7 +9,7 @@ import {
   DeclaredBodyTooLarge,
   InvalidDeclaredContentLength,
   readBoundedBody,
-} from './support/bounded-body-reader.js';
+} from '../support/bounded-body-reader.js';
 
 const ignoreCleanupFailure = (_diagnostic: BodyCleanupFailureDiagnostic): void => undefined;
 

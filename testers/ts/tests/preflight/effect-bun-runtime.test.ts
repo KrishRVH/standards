@@ -5,7 +5,6 @@ const childScript = fileURLToPath(new URL('./fixtures/bun-runtime-signal-child.t
 
 test('BunRuntime SIGTERM interrupts main, finalizes its scope, and exits with the interrupt status', async () => {
   const child = Bun.spawn([process.execPath, childScript], {
-    cwd: process.cwd(),
     stderr: 'pipe',
     stdout: 'pipe',
   });

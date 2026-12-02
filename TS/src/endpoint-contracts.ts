@@ -25,7 +25,6 @@ const EndpointTargets = Schema.NonEmptyArray(EndpointTargetInput).check(
 
 export const CheckRequest = Schema.Struct({ endpoints: EndpointTargets });
 
-export type CheckRequest = typeof CheckRequest.Type;
 export type EndpointTargetInput = typeof EndpointTargetInput.Type;
 
 const decodeCheckRequestInput = Schema.decodeUnknownEffect(CheckRequest);
@@ -79,7 +78,6 @@ export const EndpointOutcome = Schema.Union([
 
 export const EndpointResults = Schema.Array(EndpointOutcome);
 
-export type EndpointHealthy = typeof EndpointHealthy.Type;
 export type EndpointOutcome = typeof EndpointOutcome.Type;
 
 const encodeEndpointResultsOutput = Schema.encodeEffect(EndpointResults);
@@ -88,31 +86,23 @@ export const encodeEndpointResults = Effect.fn('project-name/endpoint-checker.en
   (results: readonly EndpointOutcome[]) => encodeEndpointResultsOutput(results),
 );
 
-export class TransientProbeError extends Data.TaggedError('TransientProbeError')<{
-  readonly targetId: string;
-}> {}
+// A failure says what happened to one check, never to which endpoint: the
+// request loop owns each endpoint's identity and attaches it to the outcome.
+export class TransientProbeError extends Data.TaggedError('TransientProbeError') {}
 
 export class EndpointRejected extends Data.TaggedError('EndpointRejected')<{
   readonly status: number;
-  readonly targetId: string;
 }> {}
 
-export class EndpointNotAllowed extends Data.TaggedError('EndpointNotAllowed')<{
-  readonly targetId: string;
-}> {}
+export class EndpointNotAllowed extends Data.TaggedError('EndpointNotAllowed') {}
 
 export class EndpointRedirectRejected extends Data.TaggedError('EndpointRedirectRejected')<{
   readonly status: number;
-  readonly targetId: string;
 }> {}
 
-export class ProbeTransportError extends Data.TaggedError('ProbeTransportError')<{
-  readonly targetId: string;
-}> {}
+export class ProbeTransportError extends Data.TaggedError('ProbeTransportError') {}
 
-export class AttemptTimedOut extends Data.TaggedError('AttemptTimedOut')<{
-  readonly targetId: string;
-}> {}
+export class AttemptTimedOut extends Data.TaggedError('AttemptTimedOut') {}
 
 export class WorkflowDeadlineExceeded extends Data.TaggedError('WorkflowDeadlineExceeded')<{
   readonly operation: 'endpoint-check';
@@ -160,88 +150,6 @@ export function projectCheckFailure(failure: CheckFailure): PublicCheckFailure {
         retryDisposition: 'never',
       };
   }
-}
-
-export type SafeFailureKind =
-  | 'configuration-failure'
-  | 'endpoint-not-allowed'
-  | 'endpoint-redirect-rejected'
-  | 'endpoint-rejected'
-  | 'endpoint-timeout'
-  | 'endpoint-transport'
-  | 'endpoint-unavailable'
-  | 'internal-defect'
-  | 'invalid-request'
-  | 'workflow-deadline';
-
-// Retry does not produce attempt metadata here; diagnostics omit attempt counts
-// and retry-exhaustion classification rather than inventing them during projection.
-export interface SafeFailureDiagnostic {
-  readonly failureKind: SafeFailureKind;
-  readonly operation: 'endpoint-check';
-  readonly resource?: string;
-  readonly statusClass?: '4xx' | '5xx';
-}
-
-type DiagnosticFailure = CheckFailure | EndpointLocalFailure;
-
-function statusClass(status: number): '4xx' | '5xx' | undefined {
-  if (status >= 400 && status <= 499) {
-    return '4xx';
-  }
-  if (status >= 500 && status <= 599) {
-    return '5xx';
-  }
-
-  return undefined;
-}
-
-export function projectCheckDiagnostic(failure: DiagnosticFailure): SafeFailureDiagnostic {
-  switch (failure._tag) {
-    case 'SchemaError':
-      return { failureKind: 'invalid-request', operation: 'endpoint-check' };
-    case 'InvalidCheckPolicy':
-      return { failureKind: 'configuration-failure', operation: 'endpoint-check' };
-    case 'WorkflowDeadlineExceeded':
-      return { failureKind: 'workflow-deadline', operation: 'endpoint-check' };
-    case 'EndpointNotAllowed':
-      return { failureKind: 'endpoint-not-allowed', operation: 'endpoint-check', resource: failure.targetId };
-    case 'EndpointRedirectRejected':
-      return {
-        failureKind: 'endpoint-redirect-rejected',
-        operation: 'endpoint-check',
-        resource: failure.targetId,
-      };
-    case 'EndpointRejected': {
-      const projectedStatusClass = statusClass(failure.status);
-
-      return {
-        failureKind: 'endpoint-rejected',
-        operation: 'endpoint-check',
-        resource: failure.targetId,
-        ...(projectedStatusClass === undefined ? {} : { statusClass: projectedStatusClass }),
-      };
-    }
-    case 'ProbeTransportError':
-      return { failureKind: 'endpoint-transport', operation: 'endpoint-check', resource: failure.targetId };
-    case 'AttemptTimedOut':
-      return {
-        failureKind: 'endpoint-timeout',
-        operation: 'endpoint-check',
-        resource: failure.targetId,
-      };
-    case 'TransientProbeError':
-      return {
-        failureKind: 'endpoint-unavailable',
-        operation: 'endpoint-check',
-        resource: failure.targetId,
-        statusClass: '5xx',
-      };
-  }
-}
-
-export function projectDefectDiagnostic(): SafeFailureDiagnostic {
-  return { failureKind: 'internal-defect', operation: 'endpoint-check' };
 }
 
 export function projectEncodingFailure(_failure: Schema.SchemaError): PublicCheckFailure {

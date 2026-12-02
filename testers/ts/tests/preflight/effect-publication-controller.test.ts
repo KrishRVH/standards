@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { Cause, Data, Effect } from 'effect';
 
-import { makeOperationController } from './support/operation-controller.js';
-import { makeRuntimeLeaseOwner } from './support/runtime-lease.js';
+import { makeOperationController } from '../support/operation-controller.js';
+import { makeRuntimeLeaseOwner } from '../support/runtime-lease.js';
 
 class OperationRejected extends Data.TaggedError('OperationRejected') {}
 
@@ -233,6 +233,24 @@ test('the operation owner observes expected failures and defects but not interru
   controller.start(Effect.never, () => undefined);
   await controller.interruptAndWait();
   expect(observed).toHaveLength(2);
+});
+
+test('a throwing publish callback reaches the failure observer as a defect', async () => {
+  const observed = Promise.withResolvers<Cause.Cause<unknown>>();
+  const controller = makeOperationController((cause) => {
+    observed.resolve(cause);
+  });
+
+  controller.start(Effect.succeed('value'), () => {
+    throw new Error('unsafe-publish-detail');
+  });
+  const cause = await observed.promise;
+
+  expect(cause.reasons.filter(Cause.isDieReason).map(({ defect }) => defect)).toEqual([
+    'operation-controller-observer-defect',
+  ]);
+  controller.start(Effect.void, () => undefined);
+  await controller.interruptAndWait();
 });
 
 test('Strict Mode retain-release-remount reuses and does not prematurely dispose the runtime', async () => {

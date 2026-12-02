@@ -2,13 +2,12 @@ import { expect, test } from 'bun:test';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { URL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
-const projectRoot = fileURLToPath(new URL('..', import.meta.url));
+const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const directiveSourceExtensions = ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'] as const;
 const applicationSourceGlob = 'src/**/*.{cts,mts,ts,tsx}';
 const compositionRootSourceGlob = 'src/main.{cts,mts,ts,tsx}';
-const compositionRootGlob = '!src/main.{cts,mts,ts,tsx}';
 // The Effect language service honors its directive anywhere in a file's text,
 // so the probes below assemble the keyword instead of spelling it here.
 const effectDirective = ['@effect', 'diagnostics'].join('-');
@@ -268,7 +267,7 @@ test('the out-of-band directive policy accepts only narrow reasoned exceptions',
       const sourcePath = path.join(directory, `${directiveCase.name.replaceAll(' ', '-')}.tsx`);
       await writeFile(sourcePath, directiveCase.source, 'utf8');
     }
-    const result = await runScript('../scripts/check-directives.mjs', [directory]);
+    const result = await runScript('../../scripts/check-directives.mjs', [directory]);
     expect(result.code).toBe(1);
 
     for (const directiveCase of directiveCases) {
@@ -292,7 +291,7 @@ test('the directive scanner discovers every JavaScript-like tooling extension', 
       );
     }
 
-    const result = await runScript('../scripts/check-directives.mjs', [directory]);
+    const result = await runScript('../../scripts/check-directives.mjs', [directory]);
     expect(result.code).toBe(1);
     for (const extension of directiveSourceExtensions) {
       expect(result.stderr).toContain(`reasonless.${extension}`);
@@ -315,7 +314,7 @@ test('the directive scanner skips generated output only at the project root', as
       );
     }
 
-    const result = await runScript('../scripts/check-directives.mjs', [], directory);
+    const result = await runScript('../../scripts/check-directives.mjs', [], directory);
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
       'src/reports/reasonless.ts:1: use only // eslint-disable-next-line <rule>[, <rule>] -- <reason>\n',
@@ -532,7 +531,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
     for (const reportCase of cases) {
       const reportPath = path.join(directory, `${reportCase.name}.json`);
       await writeFile(reportPath, JSON.stringify(reportCase.report), 'utf8');
-      const result = await runScript('../scripts/check-stryker-report.mjs', [reportCase.mode, reportPath]);
+      const result = await runScript('../../scripts/check-stryker-report.mjs', [reportCase.mode, reportPath]);
 
       expect(result.code, `${reportCase.name}: ${result.stderr}`).toBe(reportCase.accepted ? 0 : 1);
       if (reportCase.accepted) {
@@ -545,14 +544,14 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
 });
 
 test('the install age gate has no exceptions', async () => {
-  const config = await Bun.file(new URL('../bunfig.toml', import.meta.url)).text();
+  const config = await Bun.file(new URL('../../bunfig.toml', import.meta.url)).text();
 
   expect(config).toContain('minimumReleaseAge = 259200');
   expect(config).not.toContain('minimumReleaseAgeExcludes');
 });
 
 test('the mutation task graph runs its preflight before both mutation lanes', async () => {
-  const tasks = await Bun.file(new URL('../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
+  const tasks = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
   const section = (name: string): string =>
     new RegExp(`\\[tasks\\."${name}"\\]\\n([\\s\\S]*?)(?=\\n\\[tasks|$)`, 'u').exec(tasks)?.[1] ?? '';
 
@@ -578,8 +577,8 @@ test('the mutation task graph runs its preflight before both mutation lanes', as
 });
 
 test('static analysis and mutation use the complete application source extension policy', async () => {
-  const knip = await Bun.file(new URL('../knip.jsonc', import.meta.url)).text();
-  const stryker = await Bun.file(new URL('../stryker.config.mjs', import.meta.url)).text();
+  const knip = await Bun.file(new URL('../../knip.jsonc', import.meta.url)).text();
+  const stryker = await Bun.file(new URL('../../stryker.config.mjs', import.meta.url)).text();
   const mutationPatterns = /mutate:\s*\[([\s\S]*?)\]/u.exec(stryker)?.[1] ?? '';
 
   expect(knip).toContain(`"entry": ["${compositionRootSourceGlob}"`);
@@ -587,8 +586,8 @@ test('static analysis and mutation use the complete application source extension
   expect(knip).toContain('"tests/**/*.test.{cts,mts,ts,tsx}"]');
   expect(knip).toContain('"tests/**/*.{cts,mts,ts,tsx}"]');
   expect(mutationPatterns).toContain(`'${applicationSourceGlob}'`);
-  expect(mutationPatterns).toContain(`'${compositionRootGlob}'`);
-  expect(stryker).toContain("globSync('tests/**/*.test.{cts,mts,ts,tsx}')");
+  expect(mutationPatterns).toContain(`'!${compositionRootSourceGlob}'`);
+  expect(stryker).toContain("globSync('tests/**/*.test.{cts,mts,ts,tsx}', { exclude: ['tests/preflight/**'] })");
 });
 
 test('concurrent mutation runners fail fast without touching source or stealing the lock', async () => {
@@ -608,7 +607,11 @@ test('concurrent mutation runners fail fast without touching source or stealing 
     await mkdir(path.dirname(strykerPath), { recursive: true });
     await mkdir(path.dirname(runnerPath), { recursive: true });
     await mkdir(path.dirname(sourcePath), { recursive: true });
-    await writeFile(runnerPath, await Bun.file(new URL('../scripts/run-stryker.mjs', import.meta.url)).text(), 'utf8');
+    await writeFile(
+      runnerPath,
+      await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
+      'utf8',
+    );
     await writeFile(checkerPath, '', 'utf8');
     await writeFile(
       strykerPath,
@@ -708,7 +711,11 @@ test('a dead command leader cannot hide a TERM-resistant descendant from the mut
   try {
     await mkdir(path.dirname(strykerPath), { recursive: true });
     await mkdir(path.dirname(runnerPath), { recursive: true });
-    await writeFile(runnerPath, await Bun.file(new URL('../scripts/run-stryker.mjs', import.meta.url)).text(), 'utf8');
+    await writeFile(
+      runnerPath,
+      await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
+      'utf8',
+    );
     await writeFile(checkerPath, "require('node:fs').writeFileSync('checker-ran', 'ran\\n');\n", 'utf8');
     await writeFile(
       strykerPath,
@@ -765,7 +772,7 @@ for (const signal of ['SIGHUP', 'SIGTERM'] as const) {
       await mkdir(path.dirname(runnerPath), { recursive: true });
       await writeFile(
         runnerPath,
-        await Bun.file(new URL('../scripts/run-stryker.mjs', import.meta.url)).text(),
+        await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
         'utf8',
       );
       await writeFile(strykerPath, 'setInterval(() => undefined, 1_000);\n', 'utf8');
@@ -821,6 +828,11 @@ test('the CI cache validator accepts only structurally usable Stryker incrementa
       { accepted: false, name: 'mixed-malformed-mutant', state: malformedMutant },
       {
         accepted: false,
+        name: 'in-place',
+        state: mutationReport([{ status: 'Killed' }], { force: false, inPlace: true }),
+      },
+      {
+        accepted: false,
         name: 'non-terminal',
         state: mutationReport([{ status: 'Pending' }], { force: false }),
       },
@@ -834,13 +846,13 @@ test('the CI cache validator accepts only structurally usable Stryker incrementa
     for (const cacheCase of cases) {
       const cachePath = path.join(directory, `${cacheCase.name}.json`);
       await writeFile(cachePath, JSON.stringify(cacheCase.state), 'utf8');
-      const result = await runScript('../scripts/check-stryker-cache.mjs', [cachePath]);
+      const result = await runScript('../../scripts/check-stryker-cache.mjs', [cachePath]);
       expect(result.code, `${cacheCase.name}: ${result.stderr}`).toBe(cacheCase.accepted ? 0 : 1);
     }
 
     const invalidJsonPath = path.join(directory, 'invalid-json.json');
     await writeFile(invalidJsonPath, '{"files":', 'utf8');
-    expect((await runScript('../scripts/check-stryker-cache.mjs', [invalidJsonPath])).code).toBe(1);
+    expect((await runScript('../../scripts/check-stryker-cache.mjs', [invalidJsonPath])).code).toBe(1);
   } finally {
     await rm(directory, { force: true, recursive: true });
   }

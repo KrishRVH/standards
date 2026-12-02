@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { Cause, Clock, Data, Deferred, Effect, Exit, Fiber, Option, Ref, Schedule } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { testClockLayer, waitForScheduledSleep } from './support/test-clock.js';
+import { testClockLayer, waitForScheduledSleep } from '../support/test-clock.js';
 
 class AttemptBudgetExceeded extends Data.TaggedError('AttemptBudgetExceeded') {}
 

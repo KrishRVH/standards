@@ -12,13 +12,16 @@ secondary ESLint, **Neg** an isolated negative fixture, **Sem** a deterministic
 semantic test, and **Int** an integration test. `Partial` is not presented as
 complete enforcement. `Manual` names the remaining prose-only review
 obligation; each row flags it explicitly and it is never claimed as mechanical
-enforcement.
+enforcement. **Version** names the pinned components whose behavior a rule
+depends on, so an upgrade shows which rules to verify again; `package.json`,
+the mise configuration, and the workflow own the version numbers.
 
 `(catalog)` marks an executable contract that lives in this catalog's tester
-fixture or governance check, not in the copyable profile. A fresh copy of the profile does not
-inherit that test: its gate enforces the static stack, the diagnostics
-harness, and the endpoint-checker suite. When a project adds the corresponding
-boundary, port the matching tester suite shape before relying on that cell.
+fixture or governance check, not in the copyable profile. A fresh copy of the
+profile does not inherit that test: its gate enforces the static stack, the
+diagnostics harness, and the endpoint-checker suite. When a project adds the
+corresponding boundary, port the matching tester suite shape before relying on
+that cell.
 
 ## Coverage summary
 
@@ -58,8 +61,8 @@ or repository-host branch protection.
   owner and removal condition.
 - **Enforcement:** TS blocking; LS blocking; Lint blocking;
   Neg diagnostic fixture; Unit partial; Sem —; Int —; CI yes; Manual residual.
-- **Version:** TS 6.0.3, LS 0.87.5, Oxlint 1.95.0,
-  oxlint-tsgolint 7.0.2009, typescript-eslint 8.74.0.
+- **Version:** TypeScript, the language service, Oxlint, oxlint-tsgolint, and
+  typescript-eslint.
 
 ## EFF-003 — Accurate exported Effect contracts
 
@@ -76,7 +79,7 @@ or repository-host branch protection.
   application source; Neg diagnostic fixture; Unit typed exits; Sem partial;
   Int —; CI yes; Manual residual, including a failure turned into a defect
   without `orDie`, such as `Effect.die` as a catch handler.
-- **Version:** Effect 4.1.7, LS 0.87.5, TS 6.0.3.
+- **Version:** Effect, the language service, and TypeScript.
 
 ## EFF-004 — Lazy side effects
 
@@ -91,7 +94,7 @@ or repository-host branch protection.
   suppressed and tested.
 - **Enforcement:** TS partial; LS blocking; Lint floating-Promise check; Neg
   diagnostic fixture; Unit —; Sem adapter test; Int —; CI yes; Manual residual.
-- **Version:** Effect 4.1.7, LS 0.87.5.
+- **Version:** Effect and the language service.
 
 ## EFF-005 — Expected failure, defect, and interruption
 
@@ -107,7 +110,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS partial; Lint —; Neg diagnostic
   fixture; Unit exact Cause tests; Sem finalizer/interruption tests (catalog);
   Int partial; CI yes; Manual residual.
-- **Version:** Effect 4.1.7 flat Cause reasons.
+- **Version:** Effect flat Cause reasons.
 
 ## EFF-006 — Separate error representations
 
@@ -124,7 +127,7 @@ or repository-host branch protection.
 - **Enforcement:** TS exhaustive matches; LS —; Lint partial;
   Neg partial; Unit projection/redaction; Sem observation/redaction (catalog);
   Int —; CI yes; Manual vocabulary review.
-- **Version:** Project contract; tagged forms use Effect 4.1.7.
+- **Version:** Project contract; tagged forms use Effect.
 
 ## EFF-007 — Runtime and protocol identifier stability
 
@@ -142,8 +145,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS partial; Lint —; Neg —;
   Unit duplicate-key and wire tests (catalog); Sem context probe (catalog);
   Int —; CI yes; Manual scope review.
-- **Version:** Effect 4.1.7 Context behavior; compatibility is
-  project-specific.
+- **Version:** Effect Context behavior; compatibility is project-specific.
 
 ## EFF-008 — Non-generic runtime service identity
 
@@ -156,7 +158,7 @@ or repository-host branch protection.
 - **Exception:** Explicit concrete identifiers and service types.
 - **Enforcement:** TS partial; LS blocking; Lint —; Neg diagnostic
   fixture; Unit —; Sem —; Int —; CI yes; Manual residual.
-- **Version:** Effect 4.1.7, LS 0.87.5.
+- **Version:** Effect and the language service.
 
 ## EFF-009 — Scoped layer construction
 
@@ -173,7 +175,7 @@ or repository-host branch protection.
 - **Enforcement:** TS blocking (`Layer.effect` excludes `Scope` from its
   requirements); LS —; Lint —; Neg —; Unit finalization (catalog); Sem
   lifecycle test (catalog); Int —; CI yes; Manual release-registration review.
-- **Version:** Effect 4.1.7 `Layer.effect` Scope semantics.
+- **Version:** Effect `Layer.effect` Scope semantics.
 
 ## EFF-010 — Deliberate layer and runtime roots
 
@@ -189,7 +191,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS blocking for graph shapes; Lint —;
   Neg diagnostic fixture; Unit acquisition counts (catalog); Sem layer
   topology (catalog); Int —; CI yes; Manual hot-path review.
-- **Version:** Effect 4.1.7 shared layer memoization, LS 0.87.5.
+- **Version:** Effect shared layer memoization and the language service.
 
 ## EFF-011 — Named runtime edges
 
@@ -205,8 +207,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS blocking; Lint floating-Promise check; Neg
   diagnostic fixture; Unit adapter exits; Sem runtime disposal (catalog); Int
   host test; CI yes; Manual owner review.
-- **Version:** Effect 4.1.7; Bun edge also uses platform-bun
-  4.1.7.
+- **Version:** Effect; the Bun edge also uses platform-bun.
 
 ## EFF-012 — Async cancellation contracts
 
@@ -222,7 +223,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS —; Lint —; Neg —; Unit adapter
   tests; Sem interruption/continuation tests; Int native API test (catalog);
   CI yes; Manual remote-commit analysis.
-- **Version:** Effect 4.1.7 and the pinned host API.
+- **Version:** Effect and the pinned host API.
 
 ## EFF-013 — Attempt and workflow budgets
 
@@ -237,8 +238,7 @@ or repository-host branch protection.
 - **Enforcement:** TS —; LS —; Lint —; Neg —; Unit policy decode;
   Sem `TestClock` ordering/sleep tests; Int —; CI yes; Manual provider budget
   ownership.
-- **Version:** Effect 4.1.7 timeout waits for loser
-  termination/finalizers.
+- **Version:** Effect timeout waits for loser termination/finalizers.
 
 ## EFF-014 — One retry owner
 
@@ -255,8 +255,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS —; Lint —; Neg —; Unit classifier;
   Sem exact attempts/non-retry tests plus reconcile tests (catalog); Int —;
   CI yes; Manual cross-layer and provider audit.
-- **Version:** Effect 4.1.7: `{ times: n }` permits at most `n + 1`
-  attempts.
+- **Version:** Effect: `{ times: n }` permits at most `n + 1` attempts.
 
 ## EFF-015 — Stable mutation idempotency identity
 
@@ -290,8 +289,7 @@ or repository-host branch protection.
   components and `queueMicrotask` in application source; Neg —; Unit
   linter/controller (catalog); Sem task shutdown/failure/publication
   (catalog); Int —; CI yes; Manual framework lifecycle and owner review.
-- **Version:** Effect 4.1.7 ManagedRuntime fiber scope and FiberSet
-  behavior.
+- **Version:** Effect ManagedRuntime fiber scope and FiberSet behavior.
 
 ## EFF-017 — Bounded concurrency and capacity
 
@@ -306,7 +304,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS —; Lint —; Neg —; Unit limit decode;
   Sem maximum-concurrency/order/sibling tests; Int —; CI yes; Manual capacity
   and overload review.
-- **Version:** Effect 4.1.7 collection semantics (`mode: "result"`).
+- **Version:** Effect collection semantics (`mode: "result"`).
 
 ## EFF-018 — Resource scope and release
 
@@ -323,7 +321,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial (a caller-owned `Scope` stays in `R`); LS —;
   Lint —; Neg —; Unit releases (catalog); Sem success/failure/interruption
   (catalog); Int host resource (catalog); CI yes; Manual lifetime review.
-- **Version:** Effect 4.1.7 finalizer ordering and Cause behavior.
+- **Version:** Effect finalizer ordering and Cause behavior.
 
 ## EFF-019 — Shutdown policy for blocking close
 
@@ -344,7 +342,7 @@ or repository-host branch protection.
 - **Enforcement:** TS —; LS —; Lint —; Neg —; Unit close policy (catalog);
   Sem slow/failing finalizer plus rejected/stalled body cancellation (catalog);
   Int process shutdown (catalog); CI yes; Manual criticality review.
-- **Version:** Effect 4.1.7 timeout/finalizer semantics.
+- **Version:** Effect timeout/finalizer semantics.
 
 ## EFF-020 — Schema trust and wire boundaries
 
@@ -364,7 +362,7 @@ or repository-host branch protection.
   application source; Neg diagnostic fixture; Unit SchemaError/policy/encoding; Sem
   boundary tests; Int —; CI yes; Manual schema-domain review and sync codecs
   in a nested callback or reached through a helper.
-- **Version:** Effect Schema 4.1.7, LS 0.87.5.
+- **Version:** Effect Schema and the language service.
 
 ## EFF-021 — Secret containment
 
@@ -380,7 +378,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS blocking for Effect environment access;
   Lint partial; Neg diagnostic fixture; Unit redaction; Sem
   captured diagnostics (catalog); Int —; CI secret scan; Manual provider adapter review.
-- **Version:** Effect 4.1.7 Config/Redacted; LS 0.87.5.
+- **Version:** Effect Config/Redacted and the language service.
 
 ## EFF-022 — Exhaustive handling and one observer
 
@@ -401,8 +399,7 @@ or repository-host branch protection.
 - **Enforcement:** TS exhaustive switch; LS partial; Lint switch check; Neg HTTP fixture; Unit status/projector; Sem
   log-count/interruption/cleanup observation (catalog); Int —; CI yes; Manual server
   boundary severity/vocabulary.
-- **Version:** Effect 4.1.7, TS 6.0.3; HTTP vocabulary is
-  application-specific.
+- **Version:** Effect and TypeScript; HTTP vocabulary is application-specific.
 
 ## EFF-023 — Exact boundary assertions
 
@@ -435,7 +432,7 @@ or repository-host branch protection.
   in workflows; Lint blocks host timers and Bun sleeps in application source;
   Neg diagnostic fixture; Unit —; Sem test pattern; Int subprocess exception;
   CI yes; Manual readiness review.
-- **Version:** Effect 4.1.7 `effect/testing` TestClock, LS 0.87.5.
+- **Version:** Effect `effect/testing` TestClock and the language service.
 
 ## EFF-025 — Untrusted resource and destination limits
 
@@ -453,7 +450,7 @@ or repository-host branch protection.
 - **Enforcement:** TS partial; LS —; Lint —; Neg —; Unit Schema/limits;
   Sem redirect/concurrency, body (catalog); Int local native redirect (catalog);
   CI core tests; Manual production resolver/connect-time SSRF review.
-- **Version:** Bun 1.4.5 Web APIs and Effect 4.1.7 adapters.
+- **Version:** Bun Web APIs and Effect adapters.
 
 ## EFF-026 — Bun process runtime
 
@@ -470,11 +467,11 @@ or repository-host branch protection.
   using another explicit scoped runtime edge.
 - **Enforcement:** TS partial; LS —; Lint partial: blocks `process.exit` and
   `process.abort` in application source; Neg —; Unit —; Sem —; Int SIGTERM
-  subprocess (catalog); CI yes; Manual entrypoint review, and a process
+  subprocess (catalog) and composition-root process status and output; CI
+  yes; Manual entrypoint review, and a process
   reached through a dynamic import, a default-parameter alias, or a namespace
   or default re-export.
-- **Version:** `@effect/platform-bun` 4.1.7 with Effect 4.1.7,
-  Bun 1.4.5.
+- **Version:** `@effect/platform-bun` with Effect, and Bun.
 
 ## EFF-027 — Narrow diagnostic suppressions
 
@@ -494,8 +491,8 @@ or repository-host branch protection.
   downgrades, and directive text outside a comment's start; Neg exact
   diagnostic fixture; Unit harness and directive forms (catalog); Sem —; Int —;
   CI yes; Manual reason/quick-fix review.
-- **Version:** LS 0.87.5; re-audit all names, severities, exits, and fixes on
-  upgrade.
+- **Version:** The language service; re-audit all names, severities, exits, and
+  fixes on upgrade.
 
 ## EFF-028 — Exact Effect v4 dependency evidence
 
@@ -516,8 +513,7 @@ or repository-host branch protection.
   (`outdatedApi`); Lint —; Neg exact fixture; Unit —; Sem
   exact-version suite; Int —; CI frozen install and lock/drift checks; Manual
   source hierarchy review.
-- **Version:** Effect 4.1.7, platform-bun 4.1.7, LS 0.87.5,
-  TypeScript 6.0.3, Bun 1.4.5.
+- **Version:** Effect, platform-bun, the language service, TypeScript, and Bun.
 
 ## EFF-029 — Automatic mandatory quality gate
 
@@ -539,9 +535,8 @@ or repository-host branch protection.
 - **Enforcement:** TS —; LS —; Lint —; Neg —; Unit workflow parser (catalog);
   Sem event/command contract (catalog); Int hosted run; CI self-executes; Manual
   branch protection and required-status configuration.
-- **Version:** Workflows pin checkout v7.0.1, mise-action v5.4.0, and the
-  locally tested mise 2026.11.16; the TypeScript gate uses the dependency
-  versions above.
+- **Version:** The workflow pins checkout, mise-action, and mise; the TypeScript
+  gate runs on the EFF-028 dependencies.
 
 ## EFF-030 — Constructive type modeling
 
@@ -562,5 +557,5 @@ or repository-host branch protection.
 - **Enforcement:** TS blocking for exhaustion; LS —; Lint blocking for
   unsafe/object-literal/non-null assertions and switch exhaustiveness; Neg
   exhaustiveness fixture; Unit —; Sem —; Int —; CI yes; Manual modeling review.
-- **Version:** TS 6.0.3, Oxlint 1.95.0, oxlint-tsgolint 7.0.2009,
-  typescript-eslint 8.74.0; the modeling rule itself is not version-specific.
+- **Version:** TypeScript, Oxlint, oxlint-tsgolint, and typescript-eslint; the
+  modeling rule itself is not version-specific.

@@ -5,36 +5,26 @@ Copy this profile into a private Bun TypeScript application, replace
 `shared/AGENTS.md`; it is an Effect v4 standards fragment, not a standalone
 project guide.
 
-The tested dependency set is exact:
-
-| Package/runtime            | Version |
-| -------------------------- | ------- |
-| `effect`                   | 4.1.7   |
-| `@effect/platform-bun`     | 4.1.7   |
-| `@effect/language-service` | 0.87.5  |
-| TypeScript                 | 6.0.3   |
-| Bun                        | 1.4.5   |
-| `@types/bun`               | 1.4.5   |
-
-Application dependencies and development tools are exact and the lockfile is
-mirrored because a copied private app must not install an untested version.
-The `effect` package contains the platform, RPC, SQL, and cluster modules, so
-the Bun runtime adapter is the only other Effect runtime dependency. `effect`
-and its `@effect/*` platform, SQL, AI, and test packages share one version and
-release in lockstep, so keep `effect` and `@effect/platform-bun` on the same
-version; `@effect/language-service` is versioned separately. The
+`package.json` pins every application dependency and development tool to an
+exact version, and the lockfile is mirrored, because a copied private app must
+not install an untested version. The `effect` package contains the platform,
+RPC, SQL, and cluster modules, so the Bun runtime adapter is the only other
+Effect runtime dependency. `effect` and its `@effect/*` platform, SQL, AI, and
+test packages share one version and release in lockstep, so keep `effect` and
+`@effect/platform-bun` on the same version; `@effect/language-service` is
+versioned separately. The
 [published-library overlay](docs/effect/overlays/published-library.md) defines
 the deliberate peer/range alternative.
 
 ## Pinned baseline, not a freeze
 
-The exact versions above are an evidence anchor, not a commitment to stay on
-them. Pinning proves version-sensitive executable behavior such as diagnostic
-names, retry/timeout ordering, redirect behavior, and runtime ownership against
-one reproducible dependency set. This gives an agent a trustworthy repair loop
-without claiming that tests prove every architectural obligation. Most rules
-in the enforcement map are architectural and survive version changes
-unchanged; each row records its version scope.
+The exact versions are an evidence anchor, not a commitment to stay on them.
+Pinning proves version-sensitive executable behavior such as diagnostic names,
+retry/timeout ordering, redirect behavior, and runtime ownership against one
+reproducible dependency set. This gives an agent a trustworthy repair loop
+without claiming that tests prove every architectural obligation. Most rules in
+the enforcement map are architectural and survive version changes unchanged;
+each row records its version scope.
 
 Upgrading is a supported, ordinary workflow, not an exception. For a routine
 bump: change the declared version, run `mise run ts:lock`, run the full
@@ -95,23 +85,24 @@ boundaries; internal trusted types do not require schemas.
 The canonical endpoint checker is intentionally small:
 
 - `src/endpoint-contracts.ts` decodes bounded unknown target input with stable
-  IDs and owns the outcome wire Schema plus separate public and telemetry
-  projections.
+  IDs and owns the outcome wire Schema and the public failure projection.
 - `src/endpoint-policy.ts` validates finite millisecond/origin configuration
   before constructing the checked normalized policy.
 - `src/endpoint-checker.ts` owns exact-origin authorization, explicit redirect
   rejection, the `Context.Service` and its static layer, signal-aware promise
   adapter, per-attempt timeout, narrowly classified duplicate-safe retry, total
   deadline, bounded concurrency, and deliberate ordered outcome collection.
+  A probe reports only a status or a failure; the request loop attaches each
+  endpoint's ID to its outcome.
 - `src/main.ts` uses the narrow
   `@effect/platform-bun/BunRuntime` import and `BunRuntime.runMain`.
+  `tests/preflight/main.test.ts` runs it as a process.
 - `tests/endpoint-checker.test.ts` asserts exact policy and SchemaError
   failures, target identity, normalized destination rejection, redirect
   classification, cancellation, attempts, non-retry, batch outcomes,
   concurrency, native adapter behavior, and operation tracing.
 - `tests/endpoint-contracts.test.ts` verifies ID validation, wire outcome
-  classifications, encoding, and exact redaction-safe public and telemetry
-  projections.
+  classifications, encoding, and the exact redaction-safe public projection.
 - `tests/endpoint-properties.test.ts` holds the trust-boundary `fast-check`
   property tests. Fast-check keeps no regression corpus, so a counterexample
   found by a run is pinned there as a deterministic example.
@@ -205,8 +196,13 @@ Because Stryker scores timeouts as detected, the report gate permits at most
 one percent (with a one-mutant minimum allowance); every remaining timeout
 needs investigation and a handoff explanation.
 
-On large projects, swap `ts:mutants` for `ts:mutants:diff` in the PR gate and
-move the full sweep to a scheduled job. A fresh CI checkout makes
+The incremental lane proves less than the full sweep. Stryker reuses a
+mutant's result while its source and the test files that covered it are
+unchanged, so a change that only weakens a test helper, a fixture, or
+configuration passes on reused evidence. A project too large to sweep on every
+pull request can gate pull requests on `ts:mutants:diff` and schedule
+`ts:mutants`; the schedule then finds such a regression after the merge, so
+run the full sweep before merging such a change. A fresh CI checkout makes
 `ts:mutants:diff` a cold full sweep, so also cache
 `reports/stryker-incremental.json`, and only that file, in that workflow:
 

@@ -30,6 +30,12 @@ capacity requires a proven finite producer and resource bound at the decision.
 Cap input item count as well as worker concurrency; otherwise a bounded worker
 pool can still retain an unbounded queue of work.
 
+A numeric bound counts running fibers. Name what the number protects and the
+event that frees a slot: a fiber that times out or is interrupted frees its
+slot at once, while a signal-ignorant operation under it still holds its
+connection, handle, or quota. Where that resource is the limit, give it one
+owner that counts a slot free only when it observes the release.
+
 Default concurrent `all`/`forEach` is fail-fast and interrupts siblings after a
 typed failure. `Effect.all(items, { mode: "result" })` runs all items and
 retains each expected outcome as a `Result`. `Effect.validate` accumulates

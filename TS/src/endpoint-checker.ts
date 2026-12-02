@@ -2,7 +2,6 @@ import { Context, Effect, Layer, Schedule } from 'effect';
 
 import {
   AttemptTimedOut,
-  type EndpointHealthy,
   type EndpointLocalFailure,
   EndpointNotAllowed,
   type EndpointOutcome,
@@ -19,36 +18,37 @@ import { type CheckedPolicy, decodeCheckPolicy, defaultCheckPolicy } from './end
 
 const serviceUnavailableStatus = 503;
 
+// What authorization produces: the allowed origin, safe for diagnostics, and
+// the transport URL. A decoded request target has no `origin`, so the compiler
+// rejects it where a checked target is required.
 export interface CheckedEndpointTarget {
-  readonly id: string;
   readonly origin: string;
   readonly url: URL;
 }
 
+// A probe reports what one request observed: a successful status or a failure.
+// Neither names an endpoint, so no probe can attribute a result to another one.
 export interface EndpointProbeService {
-  readonly head: (target: CheckedEndpointTarget) => Effect.Effect<EndpointHealthy, EndpointProbeFailure>;
+  readonly head: (target: CheckedEndpointTarget) => Effect.Effect<number, EndpointProbeFailure>;
 }
 
 export type FetchLike = (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
 
-function classifyResponse(
-  target: CheckedEndpointTarget,
-  response: Response,
-): Effect.Effect<EndpointHealthy, EndpointProbeFailure> {
+function classifyResponse(response: Response): Effect.Effect<number, EndpointProbeFailure> {
   if (response.status >= 300 && response.status <= 399) {
-    return Effect.fail(new EndpointRedirectRejected({ status: response.status, targetId: target.id }));
+    return Effect.fail(new EndpointRedirectRejected({ status: response.status }));
   }
 
   // HEAD is duplicate-safe here. Only the explicitly selected overload
   // response retries; this is not a universal HTTP retry table.
   if (response.status === serviceUnavailableStatus) {
-    return Effect.fail(new TransientProbeError({ targetId: target.id }));
+    return Effect.fail(new TransientProbeError());
   }
   if (!response.ok) {
-    return Effect.fail(new EndpointRejected({ status: response.status, targetId: target.id }));
+    return Effect.fail(new EndpointRejected({ status: response.status }));
   }
 
-  return Effect.succeed({ _tag: 'EndpointHealthy', id: target.id, status: response.status });
+  return Effect.succeed(response.status);
 }
 
 export function makeEndpointProbe(fetcher: FetchLike): EndpointProbeService {
@@ -63,8 +63,8 @@ export function makeEndpointProbe(fetcher: FetchLike): EndpointProbeService {
           }),
         // Never retain or project the native error: transport and provider
         // errors are untrusted and can embed the request URL.
-        catch: () => new ProbeTransportError({ targetId: target.id }),
-      }).pipe(Effect.flatMap((response) => classifyResponse(target, response))),
+        catch: () => new ProbeTransportError(),
+      }).pipe(Effect.flatMap(classifyResponse)),
     ),
   };
 }
@@ -90,8 +90,8 @@ function authorizeEndpoint(
     policy.allowedOrigins.has(target.url.origin);
 
   return authorized
-    ? Effect.succeed({ id: target.id, origin: target.url.origin, url: target.url })
-    : Effect.fail(new EndpointNotAllowed({ targetId: target.id }));
+    ? Effect.succeed({ origin: target.url.origin, url: target.url })
+    : Effect.fail(new EndpointNotAllowed());
 }
 
 // A timed-out attempt is not retried: interrupting the Effect attempt does not
@@ -105,11 +105,11 @@ export function checkEndpoint(
   probe: EndpointProbeService,
   target: CheckedEndpointTarget,
   policy: CheckedPolicy,
-): Effect.Effect<EndpointHealthy, EndpointProbeFailure | AttemptTimedOut> {
+): Effect.Effect<number, EndpointProbeFailure | AttemptTimedOut> {
   const attempt = probe.head(target).pipe(
     Effect.timeoutOrElse({
       duration: policy.attemptTimeout,
-      orElse: () => Effect.fail(new AttemptTimedOut({ targetId: target.id })),
+      orElse: () => Effect.fail(new AttemptTimedOut()),
     }),
   );
 
@@ -122,20 +122,20 @@ export function checkEndpoint(
   );
 }
 
-function projectEndpointOutcome(failure: EndpointLocalFailure): EndpointOutcome {
+function projectEndpointOutcome(id: string, failure: EndpointLocalFailure): EndpointOutcome {
   switch (failure._tag) {
     case 'AttemptTimedOut':
-      return { _tag: 'EndpointTimedOut', id: failure.targetId };
+      return { _tag: 'EndpointTimedOut', id };
     case 'EndpointNotAllowed':
-      return { _tag: 'EndpointNotAllowed', id: failure.targetId };
+      return { _tag: 'EndpointNotAllowed', id };
     case 'EndpointRedirectRejected':
-      return { _tag: 'EndpointRedirectRejected', id: failure.targetId, status: failure.status };
+      return { _tag: 'EndpointRedirectRejected', id, status: failure.status };
     case 'EndpointRejected':
-      return { _tag: 'EndpointRejected', id: failure.targetId, status: failure.status };
+      return { _tag: 'EndpointRejected', id, status: failure.status };
     case 'ProbeTransportError':
-      return { _tag: 'EndpointUnavailable', id: failure.targetId, reason: 'transport' };
+      return { _tag: 'EndpointUnavailable', id, reason: 'transport' };
     case 'TransientProbeError':
-      return { _tag: 'EndpointUnavailable', id: failure.targetId, reason: 'service-unavailable' };
+      return { _tag: 'EndpointUnavailable', id, reason: 'service-unavailable' };
   }
 }
 
@@ -145,10 +145,14 @@ export const checkEndpoints = Effect.fn('project-name/endpoint-checker.check')(f
 ) {
   const policy = yield* decodeCheckPolicy(policyInput);
   const probe = yield* EndpointProbe;
+  // Every outcome takes its ID from the request that named the endpoint.
   const checkTarget = (target: EndpointTargetInput): Effect.Effect<EndpointOutcome> =>
     authorizeEndpoint(target, policy).pipe(
       Effect.flatMap((authorized) => checkEndpoint(probe, authorized, policy)),
-      Effect.catch((failure) => Effect.succeed(projectEndpointOutcome(failure))),
+      Effect.match({
+        onFailure: (failure) => projectEndpointOutcome(target.id, failure),
+        onSuccess: (status): EndpointOutcome => ({ _tag: 'EndpointHealthy', id: target.id, status }),
+      }),
     );
 
   return yield* decodeCheckRequest(input).pipe(

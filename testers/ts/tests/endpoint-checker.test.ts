@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Schema, Tracer } from 'effect';
+import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Tracer } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import {
@@ -11,28 +11,20 @@ import {
   makeEndpointProbe,
 } from '../src/endpoint-checker.js';
 import {
-  type EndpointHealthy,
   EndpointRedirectRejected,
   EndpointRejected,
-  EndpointResults,
   ProbeTransportError,
   TransientProbeError,
   decodeCheckRequest,
   encodeEndpointResults,
-  projectCheckDiagnostic,
-  projectDefectDiagnostic,
 } from '../src/endpoint-contracts.js';
 import { decodeCheckPolicy, defaultCheckPolicy } from '../src/endpoint-policy.js';
 import { testClockLayer, waitForScheduledSleep } from './support/test-clock.js';
 
-function checkedTarget(id: string, input: string): CheckedEndpointTarget {
+function checkedTarget(input: string): CheckedEndpointTarget {
   const url = new URL(input);
 
-  return { id, origin: url.origin, url };
-}
-
-function healthy(target: CheckedEndpointTarget): EndpointHealthy {
-  return { _tag: 'EndpointHealthy', id: target.id, status: 204 };
+  return { origin: url.origin, url };
 }
 
 function oneTarget(id = 'primary-api', url = 'https://example.com/health') {
@@ -140,21 +132,17 @@ test('accepts zero retry delay with exact immediate retry behavior', async () =>
   );
   let attempts = 0;
   const probe = {
-    head: (target: CheckedEndpointTarget) =>
+    head: () =>
       Effect.suspend(() => {
         attempts += 1;
 
-        return attempts < 3
-          ? Effect.fail(new TransientProbeError({ targetId: target.id }))
-          : Effect.succeed(healthy(target));
+        return attempts < 3 ? Effect.fail(new TransientProbeError()) : Effect.succeed(204);
       }),
   };
-  const result = await Effect.runPromise(
-    checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com'), policy),
-  );
+  const result = await Effect.runPromise(checkEndpoint(probe, checkedTarget('https://example.com'), policy));
 
   expect(attempts).toBe(3);
-  expect(result).toEqual({ _tag: 'EndpointHealthy', id: 'primary-api', status: 204 });
+  expect(result).toBe(204);
 });
 
 test('normalizes valid positive policy values only after decoding them', async () => {
@@ -322,7 +310,7 @@ test('uses normalized origin authorization rather than the display ID', async ()
     head: (target) => {
       seen.push(target);
 
-      return Effect.succeed(healthy(target));
+      return Effect.succeed(204);
     },
   });
   const results = await Effect.runPromise(
@@ -365,22 +353,6 @@ test('keeps two paths under one origin distinguishable and ordered', async () =>
   expect(requests).toContainEqual({ url: 'https://example.com/health/secondary', method: 'HEAD' });
 });
 
-test('changing transport URL does not change the logical endpoint identity', async () => {
-  const probe = Layer.succeed(
-    EndpointProbe,
-    makeEndpointProbe(() => Promise.resolve(new Response(null, { status: 204 }))),
-  );
-  const first = await Effect.runPromise(
-    checkEndpoints(oneTarget('primary-api', 'https://example.com/health/old')).pipe(Effect.provide(probe)),
-  );
-  const second = await Effect.runPromise(
-    checkEndpoints(oneTarget('primary-api', 'https://example.com/health/new')).pipe(Effect.provide(probe)),
-  );
-
-  expect(first[0].id).toBe('primary-api');
-  expect(second[0].id).toBe('primary-api');
-});
-
 test('forwards external interruption to the signal-aware native adapter', async () => {
   let adapterSignal: AbortSignal | undefined;
   let redirect: RequestInit['redirect'];
@@ -401,10 +373,9 @@ test('forwards external interruption to the signal-aware native adapter', async 
     });
   });
   const controller = new AbortController();
-  const pending = Effect.runPromiseExit(
-    probe.head(checkedTarget('primary-api', 'https://example.com/health?query=secret')),
-    { signal: controller.signal },
-  );
+  const pending = Effect.runPromiseExit(probe.head(checkedTarget('https://example.com/health?query=secret')), {
+    signal: controller.signal,
+  });
 
   await started.promise;
   controller.abort();
@@ -429,9 +400,7 @@ test('classifies redirect rejection without following or exposing Location', asy
       new Response(null, { headers: { location: `https://other.example/${location}` }, status: 307 }),
     );
   });
-  const exit = await Effect.runPromiseExit(
-    probe.head(checkedTarget('primary-api', `https://example.com/source?${query}`)),
-  );
+  const exit = await Effect.runPromiseExit(probe.head(checkedTarget(`https://example.com/source?${query}`)));
 
   expect(redirect).toBe('manual');
   expect(Exit.isFailure(exit)).toBe(true);
@@ -441,7 +410,6 @@ test('classifies redirect rejection without following or exposing Location', asy
     expect(failure._tag).toBe('EndpointRedirectRejected');
     if (failure._tag === 'EndpointRedirectRejected') {
       expect(failure.status).toBe(307);
-      expect(failure.targetId).toBe('primary-api');
     }
     expect(JSON.stringify(failure)).not.toContain(query);
     expect(JSON.stringify(failure)).not.toContain(location);
@@ -458,9 +426,7 @@ test('does not retry a redirect rejection', async () => {
   const policy = await Effect.runPromise(
     decodeCheckPolicy({ ...defaultCheckPolicy, retries: 5, retryDelayMilliseconds: 0 }),
   );
-  const exit = await Effect.runPromiseExit(
-    checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com/source'), policy),
-  );
+  const exit = await Effect.runPromiseExit(checkEndpoint(probe, checkedTarget('https://example.com/source'), policy));
 
   expect(attempts).toBe(1);
   expect(Exit.isFailure(exit)).toBe(true);
@@ -479,18 +445,16 @@ test('classifies an actual 503 response as retryable service unavailability', as
   const policy = await Effect.runPromise(
     decodeCheckPolicy({ ...defaultCheckPolicy, retries: 1, retryDelayMilliseconds: 0 }),
   );
-  const result = await Effect.runPromise(
-    checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com'), policy),
-  );
+  const result = await Effect.runPromise(checkEndpoint(probe, checkedTarget('https://example.com'), policy));
 
   expect(attempts).toBe(2);
-  expect(result).toEqual({ _tag: 'EndpointHealthy', id: 'primary-api', status: 204 });
+  expect(result).toBe(204);
 });
 
-test('classifies redirect edges, rejected statuses, and overload with the target identity', async () => {
+test('classifies redirect edges, rejected statuses, and overload', async () => {
   for (const status of [300, 399, 400, 503, 599]) {
     const probe = makeEndpointProbe(() => Promise.resolve(new Response(null, { status })));
-    const exit = await Effect.runPromiseExit(probe.head(checkedTarget('primary-api', 'https://example.com')));
+    const exit = await Effect.runPromiseExit(probe.head(checkedTarget('https://example.com')));
 
     expect(Exit.isFailure(exit)).toBe(true);
     if (Exit.isFailure(exit)) {
@@ -498,7 +462,6 @@ test('classifies redirect edges, rejected statuses, and overload with the target
 
       expect(failure).toMatchObject({
         _tag: status < 400 ? 'EndpointRedirectRejected' : status === 503 ? 'TransientProbeError' : 'EndpointRejected',
-        targetId: 'primary-api',
         ...(status === 503 ? {} : { status }),
       });
       expect(Cause.hasDies(exit.cause)).toBe(false);
@@ -507,15 +470,15 @@ test('classifies redirect edges, rejected statuses, and overload with the target
   }
 });
 
-test('transport rejection retains the target identity and discards the native failure', async () => {
+test('transport rejection discards the native failure', async () => {
   const probe = makeEndpointProbe(() => Promise.reject(new Error('private-transport-detail')));
-  const exit = await Effect.runPromiseExit(probe.head(checkedTarget('primary-api', 'https://example.com')));
+  const exit = await Effect.runPromiseExit(probe.head(checkedTarget('https://example.com')));
 
   expect(Exit.isFailure(exit)).toBe(true);
   if (Exit.isFailure(exit)) {
     const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
 
-    expect(failure).toMatchObject({ _tag: 'ProbeTransportError', targetId: 'primary-api' });
+    expect(failure._tag).toBe('ProbeTransportError');
     expect(JSON.stringify(failure)).not.toContain('private-transport-detail');
     expect(Cause.hasDies(exit.cause)).toBe(false);
     expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
@@ -542,11 +505,11 @@ test('the default probe layer resolves its namespaced key and forwards HEAD to n
         const context = yield* Layer.build(EndpointProbe.layer);
         const probe = Context.get(context, probeKey);
 
-        return yield* probe.head(checkedTarget('local-probe', url.href));
+        return yield* probe.head(checkedTarget(url.href));
       }).pipe(Effect.scoped),
     );
 
-    expect(result).toEqual({ _tag: 'EndpointHealthy', id: 'local-probe', status: 204 });
+    expect(result).toBe(204);
     expect(requests).toEqual([{ method: 'HEAD', url: url.href }]);
   } finally {
     await server.stop(true);
@@ -617,9 +580,7 @@ test('per-attempt timeout returns AttemptTimedOut and aborts the adapter signal'
         attemptTimeoutMilliseconds: 100,
         retries: 0,
       });
-      const fiber = yield* checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com'), policy).pipe(
-        Effect.forkChild,
-      );
+      const fiber = yield* checkEndpoint(probe, checkedTarget('https://example.com'), policy).pipe(Effect.forkChild);
 
       yield* Effect.promise(() => started.promise);
       yield* waitForScheduledSleep(100);
@@ -636,9 +597,6 @@ test('per-attempt timeout returns AttemptTimedOut and aborts the adapter signal'
     const failure = Option.getOrThrow(Cause.findErrorOption(result.cause));
 
     expect(failure._tag).toBe('AttemptTimedOut');
-    if (failure._tag === 'AttemptTimedOut') {
-      expect(failure.targetId).toBe('primary-api');
-    }
   }
 });
 
@@ -663,7 +621,7 @@ test('configured retries do not retry a timed-out attempt into overlapping work'
         retries: 3,
         retryDelayMilliseconds: 0,
       });
-      const fiber = yield* checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com'), policy).pipe(
+      const fiber = yield* checkEndpoint(probe, checkedTarget('https://example.com'), policy).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
             publications += 1;
@@ -704,9 +662,7 @@ test('a non-retryable status rejection executes once', async () => {
   const policy = await Effect.runPromise(
     decodeCheckPolicy({ ...defaultCheckPolicy, retries: 5, retryDelayMilliseconds: 0 }),
   );
-  const exit = await Effect.runPromiseExit(
-    checkEndpoint(probe, checkedTarget('primary-api', 'https://example.com'), policy),
-  );
+  const exit = await Effect.runPromiseExit(checkEndpoint(probe, checkedTarget('https://example.com'), policy));
 
   expect(attempts).toBe(1);
   expect(Exit.isFailure(exit)).toBe(true);
@@ -716,7 +672,6 @@ test('a non-retryable status rejection executes once', async () => {
     expect(failure._tag).toBe('EndpointRejected');
     if (failure._tag === 'EndpointRejected') {
       expect(failure.status).toBe(429);
-      expect(failure.targetId).toBe('primary-api');
     }
   }
 });
@@ -726,23 +681,24 @@ test('collects every expected endpoint outcome and preserves input order', async
   const slowStarted = Promise.withResolvers<undefined>();
   const probe = Layer.succeed(EndpointProbe, {
     head: (target) => {
-      attempted.push(target.id);
+      const name = target.url.pathname.slice(1);
+      attempted.push(name);
 
-      switch (target.id) {
+      switch (name) {
         case 'temporary':
-          return Effect.fail(new TransientProbeError({ targetId: target.id }));
+          return Effect.fail(new TransientProbeError());
         case 'rejected':
-          return Effect.fail(new EndpointRejected({ status: 429, targetId: target.id }));
+          return Effect.fail(new EndpointRejected({ status: 429 }));
         case 'redirected':
-          return Effect.fail(new EndpointRedirectRejected({ status: 307, targetId: target.id }));
+          return Effect.fail(new EndpointRedirectRejected({ status: 307 }));
         case 'disconnected':
-          return Effect.fail(new ProbeTransportError({ targetId: target.id }));
+          return Effect.fail(new ProbeTransportError());
         case 'slow':
           slowStarted.resolve(undefined);
 
           return Effect.never;
         default:
-          return Effect.succeed(healthy(target));
+          return Effect.succeed(204);
       }
     },
   });
@@ -789,14 +745,14 @@ test('bounds endpoint probes to the configured concurrency', async () => {
       let active = 0;
       let maximum = 0;
       const probe = Layer.succeed(EndpointProbe, {
-        head: (target) =>
+        head: () =>
           Effect.sync(() => {
             active += 1;
             maximum = Math.max(maximum, active);
           }).pipe(
             Effect.tap(() => (active === 2 ? Deferred.succeed(twoStarted, undefined) : Effect.void)),
             Effect.andThen(Deferred.await(release)),
-            Effect.as(healthy(target)),
+            Effect.as(204),
             Effect.ensuring(
               Effect.sync(() => {
                 active -= 1;
@@ -841,12 +797,12 @@ test('total deadline interrupts retry sleep and returns no partial batch', async
       const firstAttempt = yield* Deferred.make<undefined>();
       let attempts = 0;
       const probe = Layer.succeed(EndpointProbe, {
-        head: (target) =>
+        head: () =>
           Effect.sync(() => {
             attempts += 1;
           }).pipe(
             Effect.tap(() => Deferred.succeed(firstAttempt, undefined)),
-            Effect.andThen(Effect.fail(new TransientProbeError({ targetId: target.id }))),
+            Effect.andThen(Effect.fail(new TransientProbeError())),
           ),
       });
       const fiber = yield* checkEndpoints(oneTarget(), {
@@ -923,8 +879,8 @@ test('total deadline discards a completed outcome when another endpoint is still
       const interrupted = yield* Ref.make(false);
       const probe = Layer.succeed(EndpointProbe, {
         head: (target) =>
-          target.id === 'endpoint-one'
-            ? Effect.succeed(healthy(target))
+          target.url.pathname === '/one'
+            ? Effect.succeed(204)
             : Deferred.succeed(secondStarted, undefined).pipe(
                 Effect.andThen(Effect.never),
                 Effect.onInterrupt(() => Ref.set(interrupted, true)),
@@ -996,28 +952,4 @@ test('external interruption revokes normal result publication even when fetch ig
   await Promise.resolve();
 
   expect(publications).toBe(0);
-});
-
-test('a defect diagnostic remains distinct from an expected endpoint failure', () => {
-  expect(projectDefectDiagnostic()).toEqual({
-    failureKind: 'internal-defect',
-    operation: 'endpoint-check',
-  });
-  expect(projectCheckDiagnostic(new TransientProbeError({ targetId: 'primary-api' })).failureKind).toBe(
-    'endpoint-unavailable',
-  );
-});
-
-test('Schema-encodes both unavailable reasons and rejects an unknown reason', async () => {
-  const unavailable = [
-    { _tag: 'EndpointUnavailable' as const, id: 'primary-api', reason: 'service-unavailable' as const },
-    { _tag: 'EndpointUnavailable' as const, id: 'secondary-api', reason: 'transport' as const },
-  ];
-  const encoded = await Effect.runPromise(encodeEndpointResults(unavailable));
-  const unknownReason = await Effect.runPromiseExit(
-    Schema.decodeUnknownEffect(EndpointResults)([{ _tag: 'EndpointUnavailable', id: 'primary-api', reason: 'dns' }]),
-  );
-
-  expect(encoded).toEqual(unavailable);
-  expect(Exit.isFailure(unknownReason)).toBe(true);
 });

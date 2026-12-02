@@ -46,7 +46,7 @@ one without reviewing the listed semantic effect and running the boundary test.
 | `globalDateInEffect`            | E       | No                                | Requires testable Effect time inside workflows; suppress only at a named host adapter.        |
 | `globalFetch`                   | Off     | No                                | Native fetch is a valid Bun adapter outside an Effect workflow.                               |
 | `globalFetchInEffect`           | Off     | No                                | No universal platform replacement is imposed; the typed native adapter is tested instead.     |
-| `globalRandom`                  | Off     | No                                | Pure/adaptor code may intentionally own native randomness.                                    |
+| `globalRandom`                  | Off     | No                                | Pure/adapter code may intentionally own native randomness.                                    |
 | `globalRandomInEffect`          | E       | No                                | Requires injectable Effect randomness in workflows and deterministic tests.                   |
 | `globalTimers`                  | Off     | No                                | Host/framework adapters may own native timers.                                                |
 | `globalTimersInEffect`          | E       | No                                | Requires Effect time/scheduling in workflows; adapter exceptions are narrow.                  |

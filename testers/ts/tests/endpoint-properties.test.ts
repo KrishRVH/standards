@@ -1,60 +1,14 @@
 /**
- * Property tests for the two trust boundaries of the fixture: diagnostic
- * projection (no unsafe detail may leak, status classes match their ranges)
- * and policy decoding (origins normalize safely, durations decode exactly).
- * A property that finds a counterexample gets pinned as a deterministic
- * example test; random search finds the case, the suite keeps it.
+ * Property tests for the policy trust boundary: origins normalize safely and
+ * durations decode exactly. A property that finds a counterexample gets
+ * pinned as a deterministic example test; random search finds the case, the
+ * suite keeps it.
  */
 import { expect, test } from 'bun:test';
 import { Cause, Duration, Effect, Exit, Option } from 'effect';
 import fc from 'fast-check';
 
-import { EndpointRejected, projectCheckDiagnostic } from '../src/endpoint-contracts.js';
 import { decodeCheckPolicy, defaultCheckPolicy } from '../src/endpoint-policy.js';
-
-const rejectedStatus = fc.oneof(fc.integer({ min: 400, max: 502 }), fc.integer({ min: 504, max: 599 }));
-
-test('rejected statuses always carry the endpoint resource and the status class of their range', () => {
-  fc.assert(
-    fc.property(rejectedStatus, (status) => {
-      const diagnostic = projectCheckDiagnostic(new EndpointRejected({ status, targetId: 'primary-api' }));
-
-      expect(diagnostic.failureKind).toBe('endpoint-rejected');
-      expect(diagnostic.resource).toBe('primary-api');
-      expect(diagnostic.statusClass).toBe(status <= 499 ? '4xx' : '5xx');
-    }),
-  );
-});
-
-test('status-class edges are exact at the 4xx/5xx boundary', () => {
-  const classAt = (status: number): string | undefined =>
-    projectCheckDiagnostic(new EndpointRejected({ status, targetId: 'primary-api' })).statusClass;
-
-  expect(classAt(400)).toBe('4xx');
-  expect(classAt(499)).toBe('4xx');
-  expect(classAt(500)).toBe('5xx');
-  expect(classAt(599)).toBe('5xx');
-});
-
-test('informational rejected statuses carry no status class', () => {
-  fc.assert(
-    fc.property(fc.integer({ min: 100, max: 199 }), (status) => {
-      const diagnostic = projectCheckDiagnostic(new EndpointRejected({ status, targetId: 'primary-api' }));
-
-      expect(diagnostic.failureKind).toBe('endpoint-rejected');
-      expect(diagnostic.statusClass).toBeUndefined();
-      expect(Object.hasOwn(diagnostic, 'statusClass')).toBe(false);
-    }),
-  );
-});
-
-test('diagnostic status classes exclude values outside HTTP error ranges', () => {
-  for (const status of [99, 200, 399, 600]) {
-    const diagnostic = projectCheckDiagnostic(new EndpointRejected({ status, targetId: 'primary-api' }));
-
-    expect(Object.hasOwn(diagnostic, 'statusClass')).toBe(false);
-  }
-});
 
 test('valid bounded policies decode with exact durations and normalized unique origins', async () => {
   await fc.assert(

@@ -30,11 +30,11 @@ type CheckState =
 many variants; a plain union type needs no ceremony.
 
 Handle every variant exhaustively. The switches in `src/endpoint-contracts.ts`
-return from every case and declare their result types; `noImplicitReturns` and
-`typescript/switch-exhaustiveness-check` reject an unhandled variant. Where a
-terminal arm is needed, `value satisfies never` proves exhaustion; a negative
-type fixture guards that form. Inside Effect matching, `Match.exhaustive` is the
-equivalent terminal.
+and `src/endpoint-checker.ts` return from every case and declare their result
+types; `noImplicitReturns` and `typescript/switch-exhaustiveness-check` reject
+an unhandled variant. Where a terminal arm is needed, `value satisfies never`
+proves exhaustion; a negative type fixture guards that form. Inside Effect
+matching, `Match.exhaustive` is the equivalent terminal.
 
 ## Branded identities
 
@@ -58,6 +58,11 @@ At an untrusted boundary, `Schema.brand` after the schema's checks brands the
 decoded type (EFF-020), keeping creation and validation one act. Brand on
 evidence of a real mix-up risk, not by reflex; a locally scoped number needs
 no brand.
+
+An identity with several fields is one type with one equality. Derive the
+comparison from that type, with `Schema.toEquivalence` for a schema-defined
+key, so a field added to the identity joins every comparison and none can omit
+it.
 
 ## Constructive invariants
 

@@ -6,7 +6,7 @@ import {
   type SafeFailureDiagnostic,
   observeFailureAtBoundary,
   projectOperationalFailure,
-} from './support/failure-observation.js';
+} from '../support/failure-observation.js';
 
 class ProviderTimeout extends Data.TaggedError('ProviderTimeout')<{
   readonly operation: string;

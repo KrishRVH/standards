@@ -321,13 +321,37 @@ const expectedNames = [...new Set(expected.map(({ name }) => name))].sort();
 const missingGuidance = expectedNames.filter((name) => guidanceByDiagnostic[name] === undefined);
 
 assert.deepEqual(missingGuidance, [], 'Every blocking diagnostic needs a direct local rule reference.');
-assert.deepEqual(
-  actual,
-  expected,
-  `Blocking diagnostics drifted. Review the exact pinned diagnostic and its local rule:\n${expectedNames
-    .map((name) => `${name}: ${guidanceByDiagnostic[name]}`)
-    .join('\n')}`,
-);
+
+const describeLocation = ({ column, file, line, name }) => `${file}:${String(line)}:${String(column)} ${name}`;
+// The locations of `from` that `other` lacks, counting repeats.
+const locationsMissingFrom = (other, from) => {
+  const remaining = other.map(describeLocation);
+
+  return from.filter((location) => {
+    const index = remaining.indexOf(describeLocation(location));
+    if (index !== -1) {
+      remaining.splice(index, 1);
+    }
+
+    return index === -1;
+  });
+};
+const drift = [
+  ...locationsMissingFrom(actual, expected).map((location) => ['expected, not reported', location]),
+  ...locationsMissingFrom(expected, actual).map((location) => ['reported, not expected', location]),
+];
+
+if (drift.length > 0) {
+  assert.fail(
+    [
+      'Blocking diagnostics drifted from the pinned list:',
+      ...drift.map(
+        ([difference, location]) =>
+          `  ${difference}: ${describeLocation(location)} (${guidanceByDiagnostic[location.name] ?? 'no local rule'})`,
+      ),
+    ].join('\n'),
+  );
+}
 
 const fixtureDirectory = new URL('../effect-diagnostics/fixtures/', import.meta.url);
 const triggerFiles = (await readdir(fixtureDirectory))

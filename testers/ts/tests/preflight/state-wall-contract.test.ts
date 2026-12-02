@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { lintBatch } from './support/oxlint-probe.js';
+import { lintBatch } from '../support/oxlint-probe.js';
 
 /**
  * Contract tests: the shared state, source-policy, failure-channel, and
- * test-evidence rules in .oxlintrc.json must actually fire. A dropped native or local plugin rule would otherwise
- * leave the gate green while the wall silently stops existing. Every probe
- * lints in one batched Oxlint run.
+ * test-evidence rules in .oxlintrc.json must actually fire. A dropped native
+ * or local plugin rule would otherwise leave the gate green while the wall
+ * silently stops existing. Every probe lints in one batched Oxlint run.
  */
 const probe = lintBatch();
 const applicationSourceExtensions = ['cts', 'mts', 'ts', 'tsx'] as const;

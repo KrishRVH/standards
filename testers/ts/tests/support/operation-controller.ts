@@ -37,8 +37,8 @@ export const makeOperationController = (observeFailure: OperationFailureObserver
 
     current = active;
 
-    Effect.runPromise(Fiber.await(fiber)).then(
-      (exit) => {
+    Effect.runPromise(Fiber.await(fiber))
+      .then((exit) => {
         if (active.publicationAllowed && Exit.isSuccess(exit)) {
           publish(exit.value);
         }
@@ -48,14 +48,13 @@ export const makeOperationController = (observeFailure: OperationFailureObserver
         if (current === active) {
           current = undefined;
         }
-      },
-      () => {
+      })
+      .catch(() => {
         observeFailure(Cause.die('operation-controller-observer-defect'));
         if (current === active) {
           current = undefined;
         }
-      },
-    );
+      });
   };
 
   const interrupt = (): void => {
@@ -65,7 +64,6 @@ export const makeOperationController = (observeFailure: OperationFailureObserver
       return;
     }
 
-    active.publicationAllowed = false;
     void active.interruptAndWait().catch(() => {
       observeFailure(Cause.die('operation-controller-interrupt-defect'));
     });

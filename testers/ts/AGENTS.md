@@ -13,9 +13,8 @@ dependencies; update the diagnostic inventory when the language service changes.
 
 The [enforcement map](docs/effect/enforcement.md) owns mandatory rules, narrow
 exceptions, version scope, and the distinction between executable checks and
-manual review. **MUST** is a contract; **SHOULD** is the default unless local
-evidence supports a clearer or safer choice; **MAY** is optional. **PROJECT
-PREFERENCE** identifies a local design choice.
+manual review. **MUST** is a contract; **PROJECT PREFERENCE** identifies a
+local design choice.
 
 ## Work and verification
 
@@ -93,6 +92,9 @@ indirection that exceed their documented analysis.
 - A behavior change needs a test that fails without it. Trust boundaries get
   properties imported from `fast-check` directly; preserve discovered
   counterexamples as deterministic example tests.
+- Put a test that never loads `src/` in the test process, such as a process,
+  tool, or configuration test, in `tests/preflight/`; the header of
+  `stryker.config.mjs` gives the reason.
 - A surviving mutant needs a test that kills it, removal of unreachable code,
   or a reasoned `// Stryker disable next-line <mutator>: <reason>`
   classification. Name the surviving mutators, comma-separated; `all` also

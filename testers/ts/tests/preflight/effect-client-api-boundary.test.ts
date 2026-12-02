@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { Cause, Duration, Effect, Exit, Fiber, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 
-import { type ClientApiFailure, executeClientRequest } from './support/client-api-boundary.js';
-import { testClockLayer, waitForScheduledSleep } from './support/test-clock.js';
+import { type ClientApiFailure, executeClientRequest } from '../support/client-api-boundary.js';
+import { testClockLayer, waitForScheduledSleep } from '../support/test-clock.js';
 
 const defaultOptions = {
   callerRetryDisposition: 'caller-may-retry' as const,

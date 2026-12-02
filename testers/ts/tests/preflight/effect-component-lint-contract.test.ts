@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { lintProbe } from './support/oxlint-probe.js';
+import { lintProbe } from '../support/oxlint-probe.js';
 
 test('the UI overlay mechanically rejects raw runFork in component source', async () => {
   const messages = await lintProbe(

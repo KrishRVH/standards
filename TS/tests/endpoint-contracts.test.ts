@@ -2,19 +2,12 @@ import { expect, test } from 'bun:test';
 import { Cause, Effect, Exit, Option, Schema } from 'effect';
 
 import {
-  AttemptTimedOut,
-  EndpointNotAllowed,
   type EndpointOutcome,
-  EndpointRedirectRejected,
-  EndpointRejected,
   EndpointResults,
   InvalidCheckPolicy,
-  ProbeTransportError,
-  TransientProbeError,
   WorkflowDeadlineExceeded,
   decodeCheckRequest,
   encodeEndpointResults,
-  projectCheckDiagnostic,
   projectCheckFailure,
   projectEncodingFailure,
 } from '../src/endpoint-contracts.js';
@@ -58,6 +51,17 @@ test('wire outcomes preserve every variant through decoding and encoding', async
   const encoded = await Effect.runPromise(encodeEndpointResults(decoded));
 
   expect(encoded).toEqual(outcomes);
+});
+
+test('wire outcomes reject an unknown unavailable reason', async () => {
+  const exit = await Effect.runPromiseExit(
+    Schema.decodeUnknownEffect(EndpointResults)([{ _tag: 'EndpointUnavailable', id: 'primary-api', reason: 'dns' }]),
+  );
+
+  expect(Exit.isFailure(exit)).toBe(true);
+  if (Exit.isFailure(exit)) {
+    expect(Option.getOrThrow(Cause.findErrorOption(exit.cause))._tag).toBe('SchemaError');
+  }
 });
 
 test('wire outcomes reject status values belonging to another classification', async () => {
@@ -114,52 +118,4 @@ test('public failures preserve caller actions without exposing internal detail',
     message: 'The endpoint result could not be encoded.',
     retryDisposition: 'never',
   });
-});
-
-test('diagnostics retain only the classification and fields owned by each failure', async () => {
-  const exit = await Effect.runPromiseExit(decodeCheckRequest({ endpoints: 'private-input' }));
-  expect(Exit.isFailure(exit)).toBe(true);
-  if (!Exit.isFailure(exit)) {
-    return;
-  }
-  const schemaFailure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
-  const cases = [
-    { failure: schemaFailure, expected: { failureKind: 'invalid-request' } },
-    {
-      failure: new InvalidCheckPolicy({ reason: 'private-policy' }),
-      expected: { failureKind: 'configuration-failure' },
-    },
-    {
-      failure: new WorkflowDeadlineExceeded({ operation: 'endpoint-check' }),
-      expected: { failureKind: 'workflow-deadline' },
-    },
-    {
-      failure: new EndpointNotAllowed({ targetId: 'blocked' }),
-      expected: { failureKind: 'endpoint-not-allowed', resource: 'blocked' },
-    },
-    {
-      failure: new EndpointRedirectRejected({ targetId: 'redirected', status: 307 }),
-      expected: { failureKind: 'endpoint-redirect-rejected', resource: 'redirected' },
-    },
-    {
-      failure: new EndpointRejected({ targetId: 'rejected', status: 429 }),
-      expected: { failureKind: 'endpoint-rejected', resource: 'rejected', statusClass: '4xx' },
-    },
-    {
-      failure: new ProbeTransportError({ targetId: 'disconnected' }),
-      expected: { failureKind: 'endpoint-transport', resource: 'disconnected' },
-    },
-    {
-      failure: new AttemptTimedOut({ targetId: 'slow' }),
-      expected: { failureKind: 'endpoint-timeout', resource: 'slow' },
-    },
-    {
-      failure: new TransientProbeError({ targetId: 'overloaded' }),
-      expected: { failureKind: 'endpoint-unavailable', resource: 'overloaded', statusClass: '5xx' },
-    },
-  ] as const;
-
-  for (const { failure, expected } of cases) {
-    expect(projectCheckDiagnostic(failure)).toStrictEqual({ ...expected, operation: 'endpoint-check' });
-  }
 });

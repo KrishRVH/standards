@@ -14,7 +14,8 @@
  *   it as mutants die is normal work; lowering it is a wall edit that requires
  *   human countersign.
  * - `src/main.*` is the composition root under every supported source suffix:
- *   side-effectful wiring with no unit seam, verified by the preflight gates.
+ *   side-effectful wiring with no unit seam. `tests/preflight/main.test.*` runs
+ *   it as a process.
  * - `inPlace: false` mutates a sandbox copy, so an interrupted run cannot
  *   leave mutated source behind; the report gate rejects in-place runs.
  * - `coverageAnalysis`, `incrementalFile`, and `thresholds.high`/`low` pin
@@ -33,19 +34,15 @@
  *   aggregate; CPU-count concurrency oversubscribes the host and makes timeout
  *   outcomes load-dependent.
  * - Stryker runs the whole `bun.testFiles` list for every static mutant, so
- *   the list holds only test files that import application source directly.
- *   Tooling and contract tests that exercise configuration, scripts, or
- *   helpers cannot observe a source mutation and still run in the preflight
- *   gate. A unit test must import `src/` itself to count; a test that reaches
- *   source only through a helper drops its mutants to no-coverage, which the
- *   score surfaces instead of hiding.
+ *   the list leaves out `tests/preflight/`. A test belongs there when it
+ *   never loads `src/` in the test process and so cannot kill a mutant, such
+ *   as one that runs a process or a tool or checks configuration. The
+ *   preflight gate runs those. Every other test file counts, however it
+ *   reaches `src/`.
  */
-import { globSync, readFileSync } from 'node:fs';
+import { globSync } from 'node:fs';
 
-const sourceImport = /from\s+['"](?:\.\.\/)+src\//u;
-const testFiles = globSync('tests/**/*.test.{cts,mts,ts,tsx}')
-  .filter((file) => sourceImport.test(readFileSync(file, 'utf8')))
-  .sort();
+const testFiles = globSync('tests/**/*.test.{cts,mts,ts,tsx}', { exclude: ['tests/preflight/**'] }).sort();
 
 // eslint-disable-next-line standards/no-default-export -- Stryker loads its config through a default export by contract.
 export default {
