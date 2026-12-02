@@ -447,9 +447,10 @@ or repository-host branch protection.
   passed to fetch or implicit stream ownership.
 - **Exception:** Explicit trusted finite source with its bound recorded; DNS/IP
   checks may live in a production network adapter.
-- **Enforcement:** TS partial; LS —; Lint —; Neg —; Unit Schema/limits;
-  Sem redirect/concurrency, body (catalog); Int local native redirect (catalog);
-  CI core tests; Manual production resolver/connect-time SSRF review.
+- **Enforcement:** TS partial; LS —; Lint —; Neg checked-target fixture; Unit
+  Schema/limits; Sem redirect/concurrency, body (catalog); Int local native
+  redirect (catalog); CI core tests; Manual production resolver/connect-time
+  SSRF review.
 - **Version:** Bun Web APIs and Effect adapters.
 
 ## EFF-026 — Bun process runtime

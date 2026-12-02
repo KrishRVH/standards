@@ -55,6 +55,13 @@ assert.deepEqual(diagnostics, [
     file: 'type-tests/protected-route-unprojected.ts',
     line: 17,
   },
+  {
+    code: 2345,
+    column: 108,
+    file: 'type-tests/unchecked-endpoint-target.ts',
+    line: 8,
+  },
 ]);
 assert.match(output, /does not satisfy the expected type 'never'\./);
 assert.match(output, /Type 'RateLimited' is not assignable to type 'never'\./);
+assert.match(output, /Property 'origin' is missing in type/);

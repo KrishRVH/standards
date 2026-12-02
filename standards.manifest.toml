@@ -198,6 +198,7 @@ mirror = [
   "type-tests/nonexhaustive-variant.ts",
   "type-tests/protected-route-unprojected.ts",
   "type-tests/tsconfig.json",
+  "type-tests/unchecked-endpoint-target.ts",
 ]
 required_tester_files = [
   "tests/preflight/agent-documentation.test.ts",
