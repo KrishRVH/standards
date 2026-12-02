@@ -71,14 +71,13 @@ the suggestion. Tab opens Flyline's completion menu using Bash's registered
 completers. Automatic suggestions use history; external completers run on Tab.
 Flyline settings live in `~/.config/bash/interactive.bash`. The cursor is a
 steady thin bar, with animation and mouse capture disabled. fzf supplies its
-packaged Ctrl-T and Alt-C pickers. Alt-C inserts the selected directory’s quoted
+packaged Ctrl-T and Alt-C pickers. Alt-C inserts the selected directory's quoted
 `cd` command; press Enter to change directories. Canceling preserves unfinished
-input.
-Starship initializes after the other
-integrations. Setup generates cached initialization scripts for zoxide, Atuin,
-and Starship, plus mise on WSL. Run `wsl-shell-refresh` on WSL or
-`macos-shell-refresh` on macOS after manually upgrading an integrated tool, then
-open a new terminal. The refresh command syntax-checks and replaces those scripts.
+input. Starship initializes after the other prompt hooks. Setup generates cached
+initialization scripts for zoxide, Atuin, and Starship, plus mise on WSL. Run
+`wsl-shell-refresh` on WSL or `macos-shell-refresh` on macOS after manually
+upgrading an integrated tool, then open a new terminal. The refresh command
+syntax-checks and replaces those scripts.
 
 Atuin records command history and provides Ctrl-R search. Selection returns to
 the command buffer for review; press Enter to execute. Setup preserves history
@@ -98,11 +97,11 @@ inherited mise shims. They cover direct utility dispatch, initialization,
 reload, emacs keys under an inherited `EDITOR=nvim`, Ctrl/Alt+Left/Right word
 motion, retained paths with spaces, and default or customized mise data paths.
 They also exercise the shared environment in POSIX sh and Bash, including
-project tool precedence, preserved Java settings, empty PATH entries, and
-idempotent startup loaders. WSL cases cover Windows PATH trimming and opt-in
-retention, cached integrations, idempotent Bash loaders, and syntax checks for
-every generated script. They also check distinct tmux sessions for repositories
-with the same basename. They do not execute either machine installer.
+project tool precedence, empty PATH entries, and idempotent startup loaders.
+WSL cases cover Windows PATH trimming and opt-in retention, cached
+integrations, idempotent Bash loaders, and syntax checks for every generated
+script. They also check distinct tmux sessions for repositories with the same
+basename. They do not execute either machine installer.
 
 The session picker searches two directory levels under common development
 roots. Set `TMUX_SESSIONIZER_ROOTS` to a colon-separated list of roots when

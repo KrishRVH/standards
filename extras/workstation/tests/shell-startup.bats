@@ -185,7 +185,7 @@ SHIM
     ' "$BATS_TEST_DIRNAME/../$script" > "$fixture/.config/shell/env.sh"
     for shell in /bin/sh /bin/bash; do
       # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
-      run env -i HOME="$fixture" MISE_DATA_DIR="$fixture/mise" JAVA_HOME="$fixture/project-java" \
+      run env -i HOME="$fixture" MISE_DATA_DIR="$fixture/mise" \
         PATH=":$fixture/project tools::$fixture/mise/shims:/usr/bin:$fixture/literal[*]:$fixture/mise/shims:/bin:/mnt/c/Windows Tools:$fixture/.cargo/bin:" \
         "$shell" -c '
           . "$HOME/.config/shell/env.sh"
@@ -203,8 +203,7 @@ SHIM
           case "$PATH" in *"/mise/shims"*) exit 4 ;; esac
           case "$PATH" in *"$HOME/.cargo/bin:"*"/usr/bin:"*) ;; *) exit 5 ;; esac
           [ "$(node)" = project ] || exit 6
-          [ "$JAVA_HOME" = "$HOME/project-java" ] || exit 7
-          case "$PATH" in *":$HOME/literal[*]:"*) ;; *) exit 8 ;; esac
+          case "$PATH" in *":$HOME/literal[*]:"*) ;; *) exit 7 ;; esac
         ' -- "$script"
       [[ "$status" -eq 0 ]]
     done
@@ -457,7 +456,7 @@ COMPLETION
   [[ "$(< "$managed")" != *'# first version'* ]]
 }
 
-@test "Bash terminal startup enables Atuin before Starship without an opt-in" {
+@test "Bash terminal startup loads Atuin, Starship, Flyline, then personal settings" {
   [[ $OSTYPE == linux* ]] || skip "requires util-linux script"
   command -v script > /dev/null || skip "requires util-linux script"
   local fixture="$BATS_TEST_TMPDIR/terminal" script

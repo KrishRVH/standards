@@ -293,44 +293,18 @@ atomic_install_file() {
 }
 
 write_managed_file() {
-  local path="$1"
-  local marker="$2"
-  local mode="${3:-0644}"
-
-  local tmp
+  local path="$1" marker="$2" mode="${3:-0644}" tmp
   tmp="$(make_tmpfile)"
   cat > "$tmp"
 
-  # Markers may start with '-' (e.g., Lua comments "-- ...").
-  # Always terminate grep options so the marker is treated as a pattern.
-  grep -qxF -- "$marker" "$tmp" || {
-    rm -f "$tmp"
-    die "managed content for $path missing marker"
-  }
-
-  if [[ -L "$path" ]]; then
-    rm -f "$tmp"
-    warn "refusing to replace symlink: $path"
-    return 1
-  fi
-
-  if [[ -e "$path" && ! -f "$path" ]]; then
-    rm -f "$tmp"
-    warn "refusing to replace non-file path: $path"
-    return 1
-  fi
+  # Markers may start with '-' (Lua comments), so end grep's options first.
+  grep -qxF -- "$marker" "$tmp" || die "managed content for $path missing marker"
 
   if [[ -f "$path" ]] && ! grep -qxF -- "$marker" "$path"; then
-    rm -f "$tmp"
     warn "refusing to overwrite unmanaged file: $path"
     return 1
   fi
-
-  if ! atomic_install_file "$tmp" "$path" "$mode"; then
-    rm -f "$tmp"
-    return 1
-  fi
-  rm -f "$tmp"
+  atomic_install_file "$tmp" "$path" "$mode"
 }
 
 configure_shell_environment() {
@@ -1276,8 +1250,7 @@ Examples:
 
 Bash bindings:
   Ctrl-T inserts a file. Alt-C inserts a cd command for Enter to confirm.
-  Ctrl-R searches Atuin
-  history; Up and Down navigate the shell history.
+  Ctrl-R searches Atuin history; Up and Down navigate the shell history.
 DOC
       ;;
     zoxide)
@@ -1545,7 +1518,7 @@ JUST — existing justfile recipes
 
 Purpose:
   Run recipes in repositories that already use a justfile. This workstation
-  retains just for those projects; standards-based projects expose their
+  installs just for those projects; standards-based projects expose their
   workflow through mise tasks.
 
 Use it when:
@@ -2079,9 +2052,8 @@ Examples:
   herdr --help          # authoritative command reference
 
 Notes:
-  The bootstrap installs the binary only. It does not configure herdr, does not
-  change the tmux setup, and does not start herdr automatically. Existing tmux
-  sessions remain unchanged.
+  The bootstrap installs the binary only: it does not configure herdr, change
+  the tmux setup, or start herdr.
 DOC
       ;;
     nvim)
@@ -2542,7 +2514,7 @@ HELP
 if [[ -t 0 && -t 1 ]]; then
   [[ ! -r "$_bash_cache/atuin.bash" ]] || source "$_bash_cache/atuin.bash"
 fi
-# Starship initializes last so it can account for the other prompt hooks.
+# Starship initializes after the other prompt hooks so it can account for them.
 if [[ -r "$_bash_cache/starship.bash" ]] && command -v starship >/dev/null 2>&1; then
   source "$_bash_cache/starship.bash"
 else
@@ -2845,7 +2817,7 @@ Flyline supplies syntax highlighting, history suggestions, and Tab completion,
 configured in `~/.config/bash/interactive.bash`. fzf supplies Ctrl-T and Alt-C pickers. Programmable
 completion runs on Tab, keeping external completers out of the typing path.
 The shell uses a steady thin cursor. Cached integrations load without update checks.
-Atuin records command history and provides Ctrl-R search by default.
+Atuin records command history and provides Ctrl-R search.
 Setup never clears command history.
 
 Cargo/Rust use rustup, and standalone CLIs execute directly from native

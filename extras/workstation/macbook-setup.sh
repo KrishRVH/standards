@@ -69,7 +69,7 @@ fatal() {
 
 register_tmp() {
   [ -n "${1:-}" ] || return 0
-  TMP_PATHS[${#TMP_PATHS[@]}]="$1"
+  TMP_PATHS+=("$1")
 }
 
 cleanup() {
@@ -390,24 +390,10 @@ write_managed_file() {
     return 1
   fi
 
-  if [ -e "$path" ]; then
-    if [ -L "$path" ]; then
-      warn "refusing to replace symlink: $path"
-      rm -f "$src"
-      return 1
-    fi
-
-    if [ ! -f "$path" ]; then
-      warn "refusing to replace non-file path: $path"
-      rm -f "$src"
-      return 1
-    fi
-
-    if ! grep -qxF -- "$marker" "$path"; then
-      warn "refusing to overwrite unmanaged file: $path"
-      rm -f "$src"
-      return 1
-    fi
+  if [ -f "$path" ] && ! grep -qxF -- "$marker" "$path"; then
+    warn "refusing to overwrite unmanaged file: $path"
+    rm -f "$src"
+    return 1
   fi
 
   atomic_install_file "$src" "$path" "$mode"
@@ -883,7 +869,7 @@ HELP
 if [[ -t 0 && -t 1 ]]; then
   [[ ! -r "$_bash_cache/atuin.bash" ]] || source "$_bash_cache/atuin.bash"
 fi
-# Starship initializes last so it can account for the other prompt hooks.
+# Starship initializes after the other prompt hooks so it can account for them.
 if [[ -r "$_bash_cache/starship.bash" ]] && command -v starship >/dev/null 2>&1; then
   source "$_bash_cache/starship.bash"
 else
