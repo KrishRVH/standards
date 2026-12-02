@@ -223,12 +223,12 @@ fixture gate, drift check, or aggregate gate a change needs, and how to add or
 change a profile. The rest of this section describes the machinery those rules
 rely on.
 
-The repository root requires mise `2026.11.1` or newer, the highest fixture
-floor, which the fixtures' format 4 lockfiles set. The root gate runs every
-fixture, and mise does not enforce a fixture's own `min_version` when its tasks
-run from the monorepo root. The root `.config/mise/mise.lock` pins jactionlint,
-gitleaks, Python, and the root Markdown and Shell tools. `bun.lock` pins the
-Markdown JavaScript dependencies.
+The repository root requires mise `2026.11.1` or newer, the shared mise
+template's floor, which the fixtures' format 4 lockfiles set. The root gate
+runs every fixture, and mise does not enforce a fixture's own `min_version`
+when its tasks run from the monorepo root. The root `.config/mise/mise.lock`
+pins jactionlint, gitleaks, Python, and the root Markdown and Shell tools.
+`bun.lock` pins the Markdown JavaScript dependencies.
 
 A fixture gate, `mise run //<tester>:<task-prefix>:standards:check`, includes
 audits, proof, package checks, and slower quality checks. The aggregate

@@ -17,17 +17,6 @@ MANIFEST = ROOT / "standards.manifest.toml"
 REQUIRED_PROFILE_KEYS = {"template", "tester", "task_prefix", "task_fragment", "mirror"}
 PROFILE_KEYS = REQUIRED_PROFILE_KEYS | {"required_tester_files"}
 REQUIRED_TASK_SUFFIXES = ("fmt", "fmt:check", "lint", "test", "standards", "standards:check")
-AGGREGATE_MARKER_CASES = {
-    "csharp": ("src/project.csproj",),
-    "go": ("go.mod",),
-    "kotlin": ("build.gradle.kts",),
-    "md": (".markdownlint-cli2.jsonc",),
-    "py": ("pyproject.toml",),
-    "rust": ("Cargo.toml",),
-    "shell": (".shellcheckrc",),
-    "swift": ("Package.swift",),
-    "ts": ("package.json", "tsconfig.json"),
-}
 FULL_CONFIG_MIRROR = (".gitleaks.toml",)
 ROOT_SHARED_MIRROR = (".gitleaks.toml",)
 HYGIENE = ROOT / "Mise" / "tasks" / "hygiene"
@@ -157,11 +146,10 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
                 continue
             if key in {"template", "tester", "task_fragment"} and not is_relative_path(value):
                 errors.append(f"{profile_id}: {key} must be a normalized relative path")
-            if key in seen:
-                previous = seen[key].get(value)
-                if previous is not None:
-                    errors.append(f"{profile_id}: {key} duplicates {previous}: {value}")
-                seen[key][value] = profile_id
+            previous = seen[key].get(value)
+            if previous is not None:
+                errors.append(f"{profile_id}: {key} duplicates {previous}: {value}")
+            seen[key][value] = profile_id
 
         mirror = profile["mirror"]
         if not isinstance(mirror, list):
@@ -297,16 +285,10 @@ def check_aggregate_dispatch(profiles: dict[str, dict[str, object]]) -> list[str
                 f"{rel(config)} aggregate task {task_name} must set depends to {expected_depends!r}"
             )
 
-    prefixes = {str(profile["task_prefix"]) for profile in profiles.values()}
-    marker_prefixes = set(AGGREGATE_MARKER_CASES)
-    if prefixes != marker_prefixes:
-        missing = prefixes - marker_prefixes
-        stale = marker_prefixes - prefixes
-        if missing:
-            errors.append(f"aggregate marker cases missing task prefixes: {', '.join(sorted(missing))}")
-        if stale:
-            errors.append(f"aggregate marker cases contain stale task prefixes: {', '.join(sorted(stale))}")
-
+    # The fake mise answers `tasks info` for the dispatcher and the task names a
+    # case defines, and logs every other invocation, so each case shows what the
+    # dispatcher runs.
+    prefixes = sorted(str(profile["task_prefix"]) for profile in profiles.values())
     try:
         with tempfile.TemporaryDirectory(prefix="standards-dispatch-") as temporary:
             temporary_root = Path(temporary)
@@ -314,21 +296,26 @@ def check_aggregate_dispatch(profiles: dict[str, dict[str, object]]) -> list[str
             bin_dir.mkdir()
             fake_mise = bin_dir / "mise"
             fake_mise.write_text(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MISE_DISPATCH_LOG\"\n",
+                "#!/bin/sh\n"
+                'if [ "$1 $2" = "tasks info" ]; then\n'
+                '  [ -z "$MISE_DISPATCH_BROKEN" ] || exit 3\n'
+                '  case " _dispatch $MISE_DISPATCH_DEFINED " in *" $3 "*) exit 0 ;; *) exit 1 ;; esac\n'
+                "fi\n"
+                "printf '%s\\n' \"$*\" >> \"$MISE_DISPATCH_LOG\"\n",
                 encoding="utf-8",
             )
             fake_mise.chmod(0o755)
 
-            def execute(case: str, task_name: str, markers: tuple[str, ...]) -> tuple[list[str], str, int]:
+            def execute(
+                case: str, task_name: str, defined: tuple[str, ...], *, broken: bool = False
+            ) -> tuple[list[str], str, int]:
                 workspace = temporary_root / case
                 workspace.mkdir()
-                for marker in markers:
-                    path = workspace / marker
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.touch()
                 log = workspace / "dispatch.log"
                 environment = {
                     "LC_ALL": "C",
+                    "MISE_DISPATCH_BROKEN": "1" if broken else "",
+                    "MISE_DISPATCH_DEFINED": " ".join(defined),
                     "MISE_DISPATCH_LOG": str(log),
                     "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
                     "usage_task": task_name,
@@ -343,45 +330,38 @@ def check_aggregate_dispatch(profiles: dict[str, dict[str, object]]) -> list[str
                     timeout=5,
                 )
                 commands = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
-                return commands, result.stderr, result.returncode
+                return commands, result.stdout + result.stderr, result.returncode
 
-            positive_cases = [(prefix, prefix, markers) for prefix, markers in AGGREGATE_MARKER_CASES.items()]
-            positive_cases.append(("csharp-solution", "csharp", ("project.slnx",)))
-            for case, prefix, markers in positive_cases:
-                commands, stderr, returncode = execute(case, "fmt", markers)
-                expected = [f"run {prefix}:fmt"]
+            def expect(case: str, outcome: tuple[list[str], str, int], expected: list[str]) -> None:
+                commands, output, returncode = outcome
                 if returncode != 0:
-                    errors.append(f"aggregate marker case {case} failed: {stderr.strip()}")
+                    errors.append(f"aggregate dispatch case {case} failed: {output.strip()}")
                 elif commands != expected:
-                    errors.append(
-                        f"aggregate marker case {case} dispatched {commands!r}; expected {expected!r}"
-                    )
+                    errors.append(f"aggregate dispatch case {case} ran {commands!r}; expected {expected!r}")
 
-            for case, markers in {
-                "package-without-ts-config": ("package.json",),
-            }.items():
-                commands, stderr, returncode = execute(case, "fmt", markers)
-                if returncode != 0:
-                    errors.append(f"aggregate negative marker case {case} failed: {stderr.strip()}")
-                elif commands:
-                    errors.append(f"aggregate negative marker case {case} dispatched {commands!r}")
-
-            commands, stderr, returncode = execute(
-                "standards-check", "standards:check", (".shellcheckrc",)
+            # A defined language task is dispatched from an empty tree, so a
+            # missing project file cannot skip a gate.
+            for prefix in prefixes:
+                expect(prefix, execute(prefix, "fmt", (f"{prefix}:fmt",)), [f"run {prefix}:fmt"])
+            expect(
+                "standards-check",
+                execute("standards-check", "standards:check", ("rust:standards:check", "ts:standards:check")),
+                ["run ts:standards:check", "run rust:standards:check"],
             )
-            expected = ["run shell:standards:check"]
-            if returncode != 0:
-                errors.append(f"aggregate standards:check case failed: {stderr.strip()}")
-            elif commands != expected:
-                errors.append(
-                    f"aggregate standards:check dispatched {commands!r}; expected {expected!r}"
-                )
+            # Another aggregate's task does not select a language.
+            expect("other-aggregate-task", execute("other-aggregate-task", "fmt", ("ts:lint",)), [])
 
-            commands, _, returncode = execute("invalid-task", "invalid", ())
+            commands, _, returncode = execute("invalid-task", "invalid", ("ts:invalid",))
             if returncode != 2 or commands:
                 errors.append("aggregate dispatcher must reject unsupported task names without dispatching")
+
+            # A mise that cannot answer is a failure, not a project without
+            # language tasks.
+            commands, _, returncode = execute("mise-unavailable", "fmt", ("ts:fmt",), broken=True)
+            if returncode == 0 or commands:
+                errors.append("aggregate dispatcher must fail without dispatching when mise cannot list tasks")
     except (OSError, subprocess.SubprocessError) as error:
-        errors.append(f"could not exercise aggregate marker routing: {error}")
+        errors.append(f"could not exercise aggregate dispatch: {error}")
     return errors
 
 
@@ -591,21 +571,6 @@ def check_fixture_config(profile_id: str, tester: Path, prefix: str) -> list[str
     return errors
 
 
-def highest_fixture_floor() -> str | None:
-    """The highest min_version among the fixtures' mise configurations."""
-    floors: list[str] = []
-    fixture_configs = ROOT.glob("testers/*/.config/mise/config.toml")
-    fixture_fragments = ROOT.glob("testers/*/.config/mise/conf.d/*.toml")
-    for config in (*fixture_configs, *fixture_fragments):
-        try:
-            floor = load_toml(config).get("min_version")
-        except tomllib.TOMLDecodeError:
-            continue
-        if isinstance(floor, str) and re.fullmatch(r"\d+(?:\.\d+)*", floor):
-            floors.append(floor)
-    return max(floors, key=lambda version: tuple(int(part) for part in version.split(".")), default=None)
-
-
 def check_root_mise_config(profiles: dict[str, dict[str, object]]) -> list[str]:
     errors: list[str] = []
     config = ROOT / ".config" / "mise" / "config.toml"
@@ -615,10 +580,11 @@ def check_root_mise_config(profiles: dict[str, dict[str, object]]) -> list[str]:
         return [f"invalid TOML in {rel(config)}: {error}"]
 
     # mise skips a fixture's own min_version when the root runs its tasks, so the
-    # root carries the highest one.
-    floor = highest_fixture_floor()
+    # root carries the template's.
+    template = ROOT / "Mise" / "config.toml"
+    floor = load_toml(template).get("min_version")
     if data.get("min_version") != floor:
-        errors.append(f'{rel(config)} must set min_version = "{floor}", the highest fixture floor')
+        errors.append(f'{rel(config)} must set min_version = "{floor}" to match {rel(template)}')
     if data.get("monorepo_root") is not True:
         errors.append(f"{rel(config)} must set monorepo_root = true")
 
@@ -759,7 +725,7 @@ def check_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
         if has_tester:
             errors.extend(check_fixture_config(profile_id, tester, task_prefix))
 
-        mirror = profile.get("mirror", [])
+        mirror = profile["mirror"]
         if has_template and has_tester:
             for item in mirror:
                 left = template / str(item)

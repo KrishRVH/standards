@@ -131,7 +131,10 @@ version-numbered names.
   Mechanical moves need no new evidence.
 - Prefer one focused test at the narrowest stable interface over duplicated
   examples. Keep test setup smaller than the behavior it protects.
-- Test counts and coverage percentages are not goals.
+- Test counts, coverage percentages, and mutation scores are not goals. They
+  measure the code that exists and cannot see a distinction the code never
+  draws. For each fact an outcome depends on, test two cases that differ only
+  in that fact.
 
 ## Git
 

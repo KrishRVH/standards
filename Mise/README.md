@@ -5,11 +5,9 @@ Copy `config.toml` to `.config/mise/config.toml`, `tasks/hygiene` to
 `.config/mise/conf.d/`.
 
 The copyable configuration requires mise `2026.11.1` or newer, the first
-release that reads the catalog fixtures' format 4 lockfiles. It also relies on
-structured task references and the `hygiene` task's `# MISE` header from
-earlier releases. Generate a project lockfile with
-the mise release used in CI so that CI can read its format. Language fragments
-can set a higher `min_version`.
+release that reads the catalog fixtures' format 4 lockfiles. Generate a
+project lockfile with the mise release used in CI so that CI can read its
+format.
 
 Tasks are the project's interface. `mise run test`, `mise run lint`, and
 `mise run standards:check` mean the same thing in a Rust, Go, or TypeScript
@@ -92,7 +90,7 @@ The task pins its own Python through a `# MISE tools=` header, so run
 `mise lock` after copying it. Keep the file executable; mise does not list a
 file task without the executable bit.
 
-`standards` applies each detected language's safe autofixes. `standards:check`
+`standards` applies each selected language's safe autofixes. `standards:check`
 runs the CI-grade aggregate task, the
 project's shared `.gitleaks.toml` secret scan, and `hygiene`. `sbom` writes a
 fresh CycloneDX JSON SBOM under `sbom/` for release and audit workflows;
@@ -109,12 +107,15 @@ constrain tools from a developer's global mise configuration.
 
 Language task files are additive. Keep only the `conf.d/20-*.toml` files that
 match the project languages; the aggregate `fmt`, `fmt:check`, `lint`, `test`,
-`standards`, and `standards:check` tasks dispatch to C#, Go, Kotlin,
-Markdown, Python, Rust, Shell, Swift, and TypeScript when their project files are
-detected. Markdown dispatch requires `.markdownlint-cli2.jsonc`;
-TypeScript dispatch requires `package.json` plus `tsconfig.json`.
-Swift dispatch requires `Package.swift`; Xcode app gates need explicit
-project-specific task relationships.
+`standards`, and `standards:check` tasks dispatch to the C#, Go, Kotlin,
+Markdown, Python, Rust, Shell, Swift, and TypeScript tasks that mise resolves
+for the project. A kept fragment selects its language whatever files the tree
+holds, so its tasks run and report a missing project file themselves. mise
+also resolves tasks from parent directories: a project nested inside another
+mise project runs that project's language tasks too, unless
+`MISE_CEILING_PATHS` names the outer directory. The Swift fragment drives a
+SwiftPM package; Xcode app gates need explicit project-specific task
+relationships.
 
 Each language fragment expresses static workflow composition with native mise
 dependencies and structured task references. Shared install, restore,
@@ -123,10 +124,10 @@ top-level language graph. Read-only independent checks may run concurrently;
 formatters and tools that share mutable build state remain sequenced.
 
 Because language fragments are optional, the generic aggregate dispatcher
-discovers them at runtime. It runs detected language graphs one at a time,
-preventing mixed-language projects from racing over shared package files or
-build state. Its one nested `mise run` selects a task whose name is known only
-after marker detection. Projects with a fixed stack should replace the
+asks mise at runtime which language tasks exist. It runs their graphs one at a
+time, preventing mixed-language projects from racing over shared package files
+or build state. Its one nested `mise run` selects a task whose presence is
+known only then. Projects with a fixed stack should replace the
 generic aggregate tasks with explicit native dependencies. The dispatcher is a
 POSIX shell template verified on Linux; Windows consumers need explicit task
 relationships or a reviewed `run_windows` implementation.

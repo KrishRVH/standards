@@ -44,7 +44,7 @@ description = "Check local and external Markdown and MDX links"
 run = "lychee --config lychee.toml --root-dir \"$PWD\" --cache --extensions md,mdx ."
 
 [tasks."md:typos"]
-description = "Check project files and filenames for typos"
+description = "Check spelling in the files and filenames typos.toml selects"
 run = "typos --hidden --config typos.toml ."
 
 [tasks."md:test"]

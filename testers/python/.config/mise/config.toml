@@ -25,7 +25,7 @@ syft scan dir:. --source-name "$source_name" --source-version "$source_version" 
 """
 
 [tasks._dispatch]
-description = "Dispatch an aggregate task using detected project markers"
+description = "Dispatch an aggregate task to each language task the project defines"
 hide = true
 usage = 'arg "task"'
 run = """
@@ -40,77 +40,50 @@ case "$task" in
     ;;
 esac
 
+# The dispatcher is itself a defined task, so this fails only when mise cannot
+# answer. The loop would read that failure as a project with no languages.
+mise tasks info _dispatch > /dev/null
+
+# A kept language fragment defines <prefix>:<task>, and that definition selects
+# the language: a project file the language needs is then a failure when it is
+# missing, never a reason to skip. Fragments are optional, so these names
+# cannot be static dependencies. Languages run one at a time because
+# mixed-language projects may share files and package-manager state; each
+# child keeps its own native task graph.
 ran=0
-dispatch() {
-  # Marker-selected fragments cannot be declared as static dependencies. Keep
-  # profiles sequential because mixed-language projects may share files and
-  # package-manager state; each child retains its own native task graph.
-  mise run "$1:$task"
-  ran=1
-}
-
-if [ -f pyproject.toml ]; then
-  dispatch py
-fi
-
-if [ -f package.json ] && [ -f tsconfig.json ]; then
-  dispatch ts
-fi
-
-if [ -f .markdownlint-cli2.jsonc ]; then
-  dispatch md
-fi
-
-if [ -f Cargo.toml ]; then
-  dispatch rust
-fi
-
-if [ -f go.mod ]; then
-  dispatch go
-fi
-
-if [ -f Package.swift ]; then
-  dispatch swift
-fi
-
-if [ -f settings.gradle.kts ] || [ -f build.gradle.kts ]; then
-  dispatch kotlin
-fi
-
-if find . -maxdepth 3 \\( -name '*.sln' -o -name '*.slnx' -o -name '*.csproj' \\) -print -quit | grep -q .; then
-  dispatch csharp
-fi
-
-if [ -f .shellcheckrc ]; then
-  dispatch shell
-fi
+for prefix in py ts md rust go swift kotlin csharp shell; do
+  if mise tasks info "$prefix:$task" > /dev/null 2>&1; then
+    mise run "$prefix:$task"
+    ran=1
+  fi
+done
 
 if [ "$ran" = 0 ]; then
-  echo "No $task tasks detected."
+  echo "No $task tasks defined."
 fi
 """
 
 [tasks.fmt]
-description = "Format the project using detected language tasks"
+description = "Format the project using the defined language tasks"
 run = [{ task = "_dispatch", args = ["fmt"] }]
 
 [tasks."fmt:check"]
-description = "Check formatting using detected language tasks"
+description = "Check formatting using the defined language tasks"
 run = [{ task = "_dispatch", args = ["fmt:check"] }]
 
 [tasks.lint]
-description = "Lint/analyze using detected language tasks"
+description = "Lint/analyze using the defined language tasks"
 run = [{ task = "_dispatch", args = ["lint"] }]
 
 [tasks.test]
-description = "Run tests using detected language tasks"
+description = "Run tests using the defined language tasks"
 run = [{ task = "_dispatch", args = ["test"] }]
 
 [tasks.standards]
-description = "Run standards workflows and available autofixes using detected language tasks"
+description = "Run standards workflows and available autofixes using the defined language tasks"
 run = [{ task = "_dispatch", args = ["standards"] }]
 
 [tasks."standards:check"]
-description = "Run standards CI checks using detected language tasks"
+description = "Run standards CI checks using the defined language tasks"
 depends = ["secrets", "hygiene"]
 run = [{ task = "_dispatch", args = ["standards:check"] }]

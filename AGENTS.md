@@ -53,15 +53,13 @@ jactionlint's default profile, then parses them. Each must run
 `mise run standards:check` in locked mode from one `quality` job, declare its
 triggers and pull-request cancellation, use hardened checkout and immutable
 action pins, and ship CODEOWNERS plus host-setting and pull-request guidance.
-`testers/ts/tests/quality-workflow.test.ts` covers the TypeScript workflow's
-dependency install step.
+`testers/ts/tests/preflight/quality-workflow.test.ts` covers the TypeScript
+workflow's dependency install step.
 
 ## Editing
 
 - Record a catalog-wide proposal that is not worth its churn yet, or a proposal
   that waits on an upstream change, in `docs/IDEAS.md`.
-- Root files and `.config/mise/`: repo maintenance.
-- `shared/`, `Mise/`, and stack folders are copyable templates.
 - Template ignore, attribute, and allowlist files carry broad, generally useful
   ecosystem coverage, including ecosystems without a profile here. Adopters
   copy the shared ones whole and prune profile ones to their project. Do not
