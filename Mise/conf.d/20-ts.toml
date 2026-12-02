@@ -95,15 +95,48 @@ depends = [
 ]
 run = "bun run test"
 
+# Each mutation run has its own report: Stryker's incremental file, which
+# carries the JSON report's content, in a fresh directory under .stryker-tmp/,
+# which Stryker leaves out of its sandbox copy. The checker accepts only a file
+# this run wrote, and an accepted file replaces the shared cache in one rename.
 [tasks."ts:mutants"]
 description = "Run the full mutation sweep; a surviving mutant is a review finding"
 depends = ["ts:preflight"]
-run = "bun scripts/run-stryker.mjs full"
+run = """
+set -eu
+
+mkdir -p .stryker-tmp reports
+report="$(mktemp -d .stryker-tmp/report.XXXXXX)/stryker-incremental.json"
+echo "A failed run keeps its report at $report"
+status=0
+bun node_modules/@stryker-mutator/core/bin/stryker.js run stryker.config.mjs --force --incrementalFile "$report" || status=$?
+bun scripts/check-stryker-report.mjs full "$report"
+cp "$report" "$report.next"
+mv "$report.next" reports/stryker-incremental.json
+[ "$status" -eq 0 ] || exit "$status"
+rm -rf "$(dirname "$report")"
+"""
 
 [tasks."ts:mutants:diff"]
 description = "Run the incremental mutation-testing inner loop"
 depends = ["ts:preflight"]
-run = "bun scripts/run-stryker.mjs incremental"
+run = """
+set -eu
+
+mkdir -p .stryker-tmp reports
+report="$(mktemp -d .stryker-tmp/report.XXXXXX)/stryker-incremental.json"
+echo "A failed run keeps its report at $report"
+if [ -f reports/stryker-incremental.json ]; then
+  cp reports/stryker-incremental.json "$report"
+fi
+status=0
+bun node_modules/@stryker-mutator/core/bin/stryker.js run stryker.config.mjs --incrementalFile "$report" || status=$?
+bun scripts/check-stryker-report.mjs incremental "$report"
+cp "$report" "$report.next"
+mv "$report.next" reports/stryker-incremental.json
+[ "$status" -eq 0 ] || exit "$status"
+rm -rf "$(dirname "$report")"
+"""
 
 [tasks."ts:mutants:cache:check"]
 description = "Validate Stryker incremental state before saving it in CI"

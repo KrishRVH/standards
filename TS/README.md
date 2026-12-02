@@ -179,12 +179,11 @@ projection types rely on.
 isolated sandbox. The header of `stryker.config.mjs` gives the reasons for its
 test-file selection, `break` floor, timeouts, and worker count.
 
-Both mutation tasks run `stryker.config.mjs` and acquire the project-scoped
-`reports/.stryker-mutation.lock` before replacing the machine report. The lock
-is held while Stryker and the report checker access the shared report and
-incremental state; a second run fails immediately instead of racing. A stale
-lock fails closed: first verify that no mutation process is running, then
-remove `reports/.stryker-mutation.lock` manually and rerun.
+Both mutation tasks run `stryker.config.mjs`, and overlapping runs are safe:
+each run reports into its own directory under `.stryker-tmp/`. A report that
+passes the checker becomes `reports/stryker-incremental.json` even when the
+mutation score fails the run, so a `ts:mutants:diff` rerun after a fix retests
+only what changed. A failed run keeps its report at the printed path.
 
 The full task bypasses cached outcomes, requires `force=true` in the report,
 and requires at least one killed or surviving mutant with a positive

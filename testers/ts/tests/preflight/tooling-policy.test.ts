@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,44 +31,8 @@ async function runScript(
   return { code, stderr, stdout };
 }
 
-async function pathExists(target: string): Promise<boolean> {
-  try {
-    await access(target);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForPath(target: string): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (await pathExists(target)) {
-      return;
-    }
-    await Bun.sleep(10);
-  }
-
-  throw new Error(`Timed out waiting for ${target}.`);
-}
-
-function processExists(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH');
-  }
-}
-
-async function waitForProcessExit(pid: number): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (!processExists(pid)) {
-      return;
-    }
-    await Bun.sleep(10);
-  }
-
-  throw new Error(`Timed out waiting for process ${String(pid)} to exit.`);
+function taskSection(tasks: string, name: string): string {
+  return new RegExp(`\\[tasks\\."${name}"\\]\\n([\\s\\S]*?)(?=\\n\\[tasks|$)`, 'u').exec(tasks)?.[1] ?? '';
 }
 
 const directiveCases: readonly {
@@ -355,7 +319,6 @@ function mutationReport(
       ignoreStatic: options.ignoreStatic ?? false,
       inPlace: options.inPlace ?? false,
       incremental: options.incremental ?? true,
-      jsonReporter: { fileName: 'reports/mutation/mutation.json' },
       mutator: { excludedMutations: options.excludedMutations ?? [] },
       timeoutMS: options.timeoutMS ?? 30000,
     },
@@ -524,13 +487,21 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
         name: 'excluded-mutators',
         report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { excludedMutations: ['StringLiteral'] }),
       },
+      {
+        accepted: false,
+        mode: 'full',
+        name: 'another-runs-report',
+        report: mutationReport([{ status: 'Killed', testsCompleted: 1 }]),
+      },
       { accepted: false, mode: 'full', name: 'mixed-malformed-file', report: malformedFile },
       { accepted: false, mode: 'full', name: 'mixed-malformed-mutant', report: malformedMutant },
     ] as const;
 
     for (const reportCase of cases) {
       const reportPath = path.join(directory, `${reportCase.name}.json`);
-      await writeFile(reportPath, JSON.stringify(reportCase.report), 'utf8');
+      const incrementalFile = reportCase.name === 'another-runs-report' ? 'elsewhere.json' : reportPath;
+      const report = { ...reportCase.report, config: { ...reportCase.report.config, incrementalFile } };
+      await writeFile(reportPath, JSON.stringify(report), 'utf8');
       const result = await runScript('../../scripts/check-stryker-report.mjs', [reportCase.mode, reportPath]);
 
       expect(result.code, `${reportCase.name}: ${result.stderr}`).toBe(reportCase.accepted ? 0 : 1);
@@ -552,8 +523,7 @@ test('the install age gate has no exceptions', async () => {
 
 test('the mutation task graph runs its preflight before both mutation lanes', async () => {
   const tasks = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
-  const section = (name: string): string =>
-    new RegExp(`\\[tasks\\."${name}"\\]\\n([\\s\\S]*?)(?=\\n\\[tasks|$)`, 'u').exec(tasks)?.[1] ?? '';
+  const section = (name: string): string => taskSection(tasks, name);
 
   expect(section('ts:install')).toContain('depends = ["ts:lock:check"]');
   for (const check of [
@@ -570,10 +540,99 @@ test('the mutation task graph runs its preflight before both mutation lanes', as
   }
   expect(section('ts:preflight')).toContain('run = "bun run test"');
   expect(section('ts:mutants')).toContain('depends = ["ts:preflight"]');
-  expect(section('ts:mutants')).toContain('run = "bun scripts/run-stryker.mjs full"');
   expect(section('ts:mutants:diff')).toContain('depends = ["ts:preflight"]');
-  expect(section('ts:mutants:diff')).toContain('run = "bun scripts/run-stryker.mjs incremental"');
   expect(section('ts:standards:check')).toContain('depends = ["ts:mutants"]');
+});
+
+// Stands in for Stryker: records how the lane called it, writes the report the
+// case prepared to the path the lane chose, and exits with the case's status.
+const fakeStryker = [
+  "const { existsSync, readFileSync, writeFileSync } = require('node:fs');",
+  'const options = process.argv.slice(2);',
+  "const target = options[options.indexOf('--incrementalFile') + 1];",
+  "const force = options.includes('--force');",
+  "writeFileSync('stryker-call.json', JSON.stringify({ force, seeded: existsSync(target) }));",
+  "if (existsSync('next-report.json')) {",
+  "  const report = JSON.parse(readFileSync('next-report.json', 'utf8'));",
+  '  report.config.force = force;',
+  '  report.config.incrementalFile = target;',
+  '  writeFileSync(target, JSON.stringify(report));',
+  '}',
+  "process.exit(Number(readFileSync('next-exit', 'utf8')));",
+].join('\n');
+
+test('each mutation lane publishes only a checked report and cleans up only after a passing run', async () => {
+  const tasks = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
+  const accepted = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
+  const rejected = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { inPlace: true });
+  const cache = JSON.stringify({ ...accepted, config: { ...accepted.config, incrementalFile: 'earlier-run.json' } });
+  const ownReport = '"incrementalFile":".stryker-tmp/report.';
+  const outcomes = [
+    { cached: true, code: 0, name: 'pass', strykerExit: 0, wrote: accepted },
+    { cached: false, code: 0, name: 'pass-without-cache', strykerExit: 0, wrote: accepted },
+    { cached: true, code: 7, name: 'score-failure', strykerExit: 7, wrote: accepted },
+    { cached: true, code: 1, name: 'rejected-report', strykerExit: 0, wrote: rejected },
+    { cached: true, code: 1, name: 'no-report', strykerExit: 7, wrote: undefined },
+  ] as const;
+  const cases = (['ts:mutants', 'ts:mutants:diff'] as const).flatMap((lane) =>
+    outcomes.map((outcome) => ({ ...outcome, lane })),
+  );
+
+  for (const laneCase of cases) {
+    const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-lane-'));
+
+    try {
+      const strykerPath = path.join(directory, 'node_modules/@stryker-mutator/core/bin/stryker.js');
+      const cachePath = path.join(directory, 'reports/stryker-incremental.json');
+      await mkdir(path.dirname(strykerPath), { recursive: true });
+      await mkdir(path.join(directory, 'scripts'));
+      await writeFile(strykerPath, fakeStryker, 'utf8');
+      for (const script of ['check-stryker-report.mjs', 'stryker-report-contract.mjs']) {
+        const source = await Bun.file(new URL(`../../scripts/${script}`, import.meta.url)).text();
+        await writeFile(path.join(directory, 'scripts', script), source, 'utf8');
+      }
+      if (laneCase.cached) {
+        await mkdir(path.dirname(cachePath));
+        await writeFile(cachePath, cache, 'utf8');
+      }
+      if (laneCase.wrote !== undefined) {
+        await writeFile(path.join(directory, 'next-report.json'), JSON.stringify(laneCase.wrote), 'utf8');
+      }
+      await writeFile(path.join(directory, 'next-exit'), String(laneCase.strykerExit), 'utf8');
+
+      const body = /run = """\n([\s\S]*?)"""/u.exec(taskSection(tasks, laneCase.lane))?.[1] ?? '';
+      const child = Bun.spawn(['sh', '-c', body], { cwd: directory, stderr: 'pipe', stdout: 'pipe' });
+      const [code, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stderr).text(),
+        new Response(child.stdout).text(),
+      ]);
+      const call: unknown = JSON.parse(await Bun.file(path.join(directory, 'stryker-call.json')).text());
+      const runs = (await readdir(path.join(directory, '.stryker-tmp'))).filter((entry) => entry.startsWith('report.'));
+      const keptPath = path.join(directory, '.stryker-tmp', runs[0] ?? '', 'stryker-incremental.json');
+      const kept = (await Bun.file(keptPath).exists()) ? await Bun.file(keptPath).text() : '';
+      const published = (await Bun.file(cachePath).exists()) ? await Bun.file(cachePath).text() : '';
+
+      expect(
+        {
+          call,
+          code,
+          keptOwnReport: kept.includes(ownReport),
+          publishedOwnReport: published.includes(ownReport),
+          runs: runs.length,
+        },
+        `${laneCase.lane} ${laneCase.name}: ${stderr}`,
+      ).toEqual({
+        call: { force: laneCase.lane === 'ts:mutants', seeded: laneCase.cached && laneCase.lane === 'ts:mutants:diff' },
+        code: laneCase.code,
+        keptOwnReport: laneCase.code !== 0 && laneCase.wrote !== undefined,
+        publishedOwnReport: laneCase.wrote === accepted,
+        runs: laneCase.code === 0 ? 0 : 1,
+      });
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  }
 });
 
 test('static analysis and mutation use the complete application source extension policy', async () => {
@@ -589,218 +648,6 @@ test('static analysis and mutation use the complete application source extension
   expect(mutationPatterns).toContain(`'!${compositionRootSourceGlob}'`);
   expect(stryker).toContain("globSync('tests/**/*.test.{cts,mts,ts,tsx}', { exclude: ['tests/preflight/**'] })");
 });
-
-test('concurrent mutation runners fail fast without touching source or stealing the lock', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-contention-'));
-  const runnerPath = path.join(directory, 'scripts/run-stryker.mjs');
-  const checkerPath = path.join(directory, 'scripts/check-stryker-report.mjs');
-  const strykerPath = path.join(directory, 'node_modules/@stryker-mutator/core/bin/stryker.js');
-  const sourcePath = path.join(directory, 'src/example.ts');
-  const ownerPath = path.join(directory, 'reports/.stryker-mutation.lock/owner.json');
-  const lockDirectory = path.dirname(ownerPath);
-  const releasePath = path.join(directory, 'release-first-run');
-  const source = 'export const example = 1;\n';
-  let first: Bun.Subprocess<'ignore', 'pipe', 'pipe'> | undefined;
-  let second: Bun.Subprocess<'ignore', 'pipe', 'pipe'> | undefined;
-
-  try {
-    await mkdir(path.dirname(strykerPath), { recursive: true });
-    await mkdir(path.dirname(runnerPath), { recursive: true });
-    await mkdir(path.dirname(sourcePath), { recursive: true });
-    await writeFile(
-      runnerPath,
-      await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
-      'utf8',
-    );
-    await writeFile(checkerPath, '', 'utf8');
-    await writeFile(
-      strykerPath,
-      [
-        "const { existsSync } = require('node:fs');",
-        'const signal = new Int32Array(new SharedArrayBuffer(4));',
-        "while (!existsSync('release-first-run')) Atomics.wait(signal, 0, 0, 10);",
-      ].join('\n'),
-      'utf8',
-    );
-    await writeFile(sourcePath, source, 'utf8');
-
-    first = Bun.spawn([process.execPath, runnerPath, 'incremental'], {
-      cwd: directory,
-      stderr: 'pipe',
-      stdout: 'pipe',
-    });
-    const firstStderr = new Response(first.stderr).text();
-    const firstStdout = new Response(first.stdout).text();
-    await waitForPath(ownerPath);
-    const owner: unknown = JSON.parse(await readFile(ownerPath, 'utf8'));
-    if (
-      typeof owner !== 'object' ||
-      owner === null ||
-      !('mode' in owner) ||
-      typeof owner.mode !== 'string' ||
-      !('pid' in owner) ||
-      typeof owner.pid !== 'number'
-    ) {
-      throw new Error('Mutation lock owner metadata was malformed.');
-    }
-
-    second = Bun.spawn([process.execPath, runnerPath, 'incremental'], {
-      cwd: directory,
-      stderr: 'pipe',
-      stdout: 'pipe',
-    });
-    const secondResult = Promise.all([
-      second.exited,
-      new Response(second.stderr).text(),
-      new Response(second.stdout).text(),
-    ]);
-    const [secondCode, secondStderr, secondStdout] = await Promise.race([
-      secondResult,
-      Bun.sleep(2_000).then(() => {
-        throw new Error('The contending mutation runner did not fail within two seconds.');
-      }),
-    ]);
-
-    expect(secondCode, secondStdout).not.toBe(0);
-    expect(secondStderr).toContain(`"pid": ${String(owner.pid)}`);
-    expect(secondStderr).toContain(`"mode": "${owner.mode}"`);
-    expect(secondStderr).toContain('remove reports/.stryker-mutation.lock manually and rerun');
-    expect(await pathExists(lockDirectory)).toBe(true);
-    expect(await readFile(sourcePath, 'utf8')).toBe(source);
-
-    await writeFile(releasePath, 'release\n', 'utf8');
-    const [firstCode, firstError, firstOutput] = await Promise.all([first.exited, firstStderr, firstStdout]);
-    expect(firstCode, `${firstError}${firstOutput}`).toBe(0);
-    expect(await pathExists(lockDirectory)).toBe(false);
-    expect(await readFile(sourcePath, 'utf8')).toBe(source);
-  } finally {
-    await writeFile(releasePath, 'release\n', 'utf8').catch(() => undefined);
-    for (const child of [first, second]) {
-      if (child?.exitCode === null) {
-        child.kill('SIGKILL');
-        await child.exited;
-      }
-    }
-    await rm(directory, { force: true, recursive: true });
-  }
-}, 10_000);
-
-test('a dead command leader cannot hide a TERM-resistant descendant from the mutation lock', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-descendant-'));
-  const runnerPath = path.join(directory, 'scripts/run-stryker.mjs');
-  const checkerPath = path.join(directory, 'scripts/check-stryker-report.mjs');
-  const strykerPath = path.join(directory, 'node_modules/@stryker-mutator/core/bin/stryker.js');
-  const lockDirectory = path.join(directory, 'reports/.stryker-mutation.lock');
-  const descendantPidPath = path.join(directory, 'descendant.pid');
-  const prematureReleasePath = path.join(directory, 'lock-released-while-descendant-alive');
-  const checkerRanPath = path.join(directory, 'checker-ran');
-  let descendantPid = -1;
-
-  const descendantProgram = [
-    "const { existsSync, writeFileSync } = require('node:fs');",
-    "process.on('SIGTERM', () => undefined);",
-    "process.on('SIGHUP', () => undefined);",
-    "writeFileSync('descendant-ready', 'ready\\n');",
-    'setInterval(() => {',
-    "  if (!existsSync('reports/.stryker-mutation.lock')) {",
-    "    writeFileSync('lock-released-while-descendant-alive', 'released\\n');",
-    '  }',
-    '}, 10);',
-  ].join('\n');
-
-  try {
-    await mkdir(path.dirname(strykerPath), { recursive: true });
-    await mkdir(path.dirname(runnerPath), { recursive: true });
-    await writeFile(
-      runnerPath,
-      await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
-      'utf8',
-    );
-    await writeFile(checkerPath, "require('node:fs').writeFileSync('checker-ran', 'ran\\n');\n", 'utf8');
-    await writeFile(
-      strykerPath,
-      [
-        "const { existsSync, writeFileSync } = require('node:fs');",
-        "const { spawn } = require('node:child_process');",
-        'const signal = new Int32Array(new SharedArrayBuffer(4));',
-        `const descendant = spawn(process.execPath, ['-e', ${JSON.stringify(descendantProgram)}], { stdio: 'ignore' });`,
-        'descendant.unref();',
-        "writeFileSync('descendant.pid', `${descendant.pid}\\n`);",
-        "while (!existsSync('descendant-ready')) Atomics.wait(signal, 0, 0, 10);",
-      ].join('\n'),
-      'utf8',
-    );
-
-    const child = Bun.spawn([process.execPath, runnerPath, 'incremental'], {
-      cwd: directory,
-      stderr: 'pipe',
-      stdout: 'pipe',
-    });
-    const [code, stderr, stdout] = await Promise.all([
-      child.exited,
-      new Response(child.stderr).text(),
-      new Response(child.stdout).text(),
-    ]);
-    descendantPid = Number.parseInt(await readFile(descendantPidPath, 'utf8'), 10);
-    await Bun.sleep(100);
-
-    expect(code, stdout).not.toBe(0);
-    expect(stderr).toContain('exited while descendants remained in process group');
-    expect(await pathExists(checkerRanPath)).toBe(false);
-    expect(await pathExists(prematureReleasePath)).toBe(false);
-    expect(processExists(descendantPid)).toBe(false);
-    expect(await pathExists(lockDirectory)).toBe(false);
-  } finally {
-    if (descendantPid > 0 && processExists(descendantPid)) {
-      process.kill(descendantPid, 'SIGKILL');
-      await waitForProcessExit(descendantPid).catch(() => undefined);
-    }
-    await rm(directory, { force: true, recursive: true });
-  }
-}, 15_000);
-
-for (const signal of ['SIGHUP', 'SIGTERM'] as const) {
-  test(`the mutation runner releases its owned lock after ${signal}`, async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-signal-'));
-    const runnerPath = path.join(directory, 'scripts/run-stryker.mjs');
-    const strykerPath = path.join(directory, 'node_modules/@stryker-mutator/core/bin/stryker.js');
-    const lockDirectory = path.join(directory, 'reports/.stryker-mutation.lock');
-    let child: Bun.Subprocess<'ignore', 'pipe', 'pipe'> | undefined;
-
-    try {
-      await mkdir(path.dirname(strykerPath), { recursive: true });
-      await mkdir(path.dirname(runnerPath), { recursive: true });
-      await writeFile(
-        runnerPath,
-        await Bun.file(new URL('../../scripts/run-stryker.mjs', import.meta.url)).text(),
-        'utf8',
-      );
-      await writeFile(strykerPath, 'setInterval(() => undefined, 1_000);\n', 'utf8');
-
-      child = Bun.spawn([process.execPath, runnerPath, 'incremental'], {
-        cwd: directory,
-        stderr: 'pipe',
-        stdout: 'pipe',
-      });
-      const stderrText = new Response(child.stderr).text();
-      const stdoutText = new Response(child.stdout).text();
-
-      await waitForPath(path.join(lockDirectory, 'owner.json'));
-      child.kill(signal);
-
-      const [code, stderr, stdout] = await Promise.all([child.exited, stderrText, stdoutText]);
-      expect(code, stdout).not.toBe(0);
-      expect(stderr).toContain(signal);
-      expect(await pathExists(lockDirectory)).toBe(false);
-    } finally {
-      if (child?.exitCode === null) {
-        child.kill('SIGKILL');
-        await child.exited;
-      }
-      await rm(directory, { force: true, recursive: true });
-    }
-  }, 10_000);
-}
 
 test('the CI cache validator accepts only structurally usable Stryker incremental state', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-cache-'));

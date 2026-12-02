@@ -17,11 +17,7 @@ const report = JSON.parse(await readFile(reportPath, 'utf8'));
 const mutants = validateStrykerReport(report, 'Stryker report');
 assertRecord(report.config, 'Stryker report.config must be an object.');
 assert.equal(report.config.inPlace, false, 'Stryker must execute in its isolated sandbox.');
-assert.equal(
-  report.config.jsonReporter?.fileName,
-  'reports/mutation/mutation.json',
-  'Stryker used an unexpected machine-report path.',
-);
+assert.equal(report.config.incrementalFile, reportPath, 'This run of Stryker did not write the report.');
 assert.equal(report.config.ignoreStatic, false, 'Stryker must test static mutants instead of ignoring them.');
 assert.deepEqual(
   report.config.mutator?.excludedMutations,

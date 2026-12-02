@@ -101,8 +101,8 @@ indirection that exceed their documented analysis.
   hides every later mutant on the line. Classification and weakened gates
   require human approval; raising the measured floor is normal work. Carry
   survivors, classifications with source reasons, and timeouts into the
-  handoff. Read [mutation operation and recovery](README.md#developer-api)
-  before changing mutation settings or clearing a stale lock.
+  handoff. Read [mutation operation](README.md#developer-api) before changing
+  mutation settings.
 
 ## Review and handoff
 

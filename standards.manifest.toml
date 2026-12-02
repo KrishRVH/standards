@@ -183,7 +183,6 @@ mirror = [
   "scripts/check-stryker-report.mjs",
   "scripts/check-type-tests.mjs",
   "scripts/eslint-local-rules.mjs",
-  "scripts/run-stryker.mjs",
   "scripts/stryker-report-contract.mjs",
   "src/endpoint-checker.ts",
   "src/endpoint-contracts.ts",

@@ -18,9 +18,9 @@
  *   it as a process.
  * - `inPlace: false` mutates a sandbox copy, so an interrupted run cannot
  *   leave mutated source behind; the report gate rejects in-place runs.
- * - `coverageAnalysis`, `incrementalFile`, and `thresholds.high`/`low` pin
- *   Stryker's current defaults so an upstream change cannot silently move
- *   the reporting surface; only `break` is load-bearing.
+ * - `coverageAnalysis` and `thresholds.high`/`low` pin Stryker's current
+ *   defaults so an upstream change cannot silently move the reporting
+ *   surface; only `break` is load-bearing.
  * - The pinned Stryker core and Bun runner run under Bun for both mutation
  *   orchestration and tests; the full gate verifies this version pairing.
  * - Stryker core sizes each mutant run's timeout from the measured test time
@@ -52,10 +52,8 @@ export default {
   inPlace: false,
   mutate: ['src/**/*.{cts,mts,ts,tsx}', '!src/main.{cts,mts,ts,tsx}'],
   incremental: true,
-  incrementalFile: 'reports/stryker-incremental.json',
   concurrency: 4,
-  reporters: ['clear-text', 'progress', 'json'],
-  jsonReporter: { fileName: 'reports/mutation/mutation.json' },
+  reporters: ['clear-text', 'progress'],
   thresholds: { high: 80, low: 60, break: 100 },
   timeoutMS: 30000,
   bun: { timeout: 60000, testFiles },
