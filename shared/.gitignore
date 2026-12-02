@@ -201,7 +201,7 @@ luac.out
 .coverage
 .coverage.*
 .hypothesis/
-/.mutmut-run.lock/
+/.mutmut-run.lock
 .mutmut-cache
 .mypy_cache/
 .pytest_cache/

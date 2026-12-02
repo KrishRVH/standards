@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import json
+import fcntl
 import os
 import shutil
 import signal
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from time import monotonic, sleep
-from typing import Literal, cast
+from typing import Literal
 
 import pytest
 
@@ -28,10 +29,7 @@ def install_fake_mutmut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("PATH", str(bin_dir), prepend=os.pathsep)
 
 
-def run_transaction(
-    project: Path,
-    mode: Literal["full", "incremental"],
-) -> subprocess.CompletedProcess[str]:
+def run_transaction(project: Path, mode: str) -> subprocess.CompletedProcess[str]:
     """Run one transaction synchronously at its public process seam."""
     return subprocess.run(  # noqa: S603 -- the executable and arguments are test-owned constants
         [sys.executable, "-I", str(RUNNER), mode],
@@ -56,21 +54,28 @@ def start_transaction(
     )
 
 
-def wait_for(path: Path) -> None:
-    """Wait briefly for a child-process marker or fail deterministically."""
+def wait_until(condition: Callable[[], bool], description: str) -> None:
+    """Wait briefly for a child-process effect or fail deterministically."""
     deadline = monotonic() + 10
-    while not path.exists():
+    while not condition():
         if monotonic() >= deadline:
-            raise AssertionError(f"Timed out waiting for {path}")
+            raise AssertionError(f"Timed out waiting for {description}")
         sleep(0.01)
 
 
-def complete_process(
-    process: subprocess.Popen[str], release: Path | None = None
-) -> tuple[int, str, str]:
+def lock_is_free(project: Path) -> bool:
+    """Return whether no process holds the project's mutation lock."""
+    with (project / ".mutmut-run.lock").open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def complete_process(process: subprocess.Popen[str], release: Path) -> tuple[int, str, str]:
     """Release and collect a test-owned process, killing it only on timeout."""
-    if release is not None:
-        release.touch()
+    release.touch()
     try:
         stdout, stderr = process.communicate(timeout=10)
     except subprocess.TimeoutExpired:
@@ -79,40 +84,20 @@ def complete_process(
     return process.wait(), stdout, stderr
 
 
-def contains_all(text: str, fragments: tuple[str, ...]) -> bool:
-    """Return whether a diagnostic contains every required fragment."""
-    return all(fragment in text for fragment in fragments)
-
-
-def process_exists(pid: int) -> bool:
-    """Return whether a test-owned process still exists."""
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def test_full_and_incremental_overlap_fail_before_touching_shared_state(tmp_path: Path) -> None:
     """One project lock covers both transaction modes and all shared state."""
     (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
     old_state = tmp_path / "mutants" / "old-state"
     old_state.parent.mkdir()
     old_state.write_text("stale\n", encoding="utf-8")
-    (tmp_path / "block").touch()
+    (tmp_path / "block-run").touch()
     first = start_transaction(tmp_path, "full")
     first_status = -1
     stdout = stderr = ""
     try:
-        wait_for(tmp_path / "started")
+        wait_until((tmp_path / "started").exists, "the first run to start mutmut")
         old_state_removed = not old_state.exists()
 
-        owner_value = cast(
-            object,
-            json.loads((tmp_path / ".mutmut-run.lock" / "owner.json").read_text(encoding="utf-8")),
-        )
-        assert isinstance(owner_value, dict)
-        owner = cast(dict[str, object], owner_value)
         shared_state = tmp_path / "mutants" / "shared-state"
         prior_report = tmp_path / "mutants" / "mutmut-cicd-stats.json"
         shared_state.parent.mkdir()
@@ -131,18 +116,12 @@ def test_full_and_incremental_overlap_fail_before_touching_shared_state(tmp_path
         "command_log_after_release": (tmp_path / "command.log").read_text(encoding="utf-8"),
         "command_log_while_locked": command_log_while_locked,
         "first_status": first_status,
-        "full_diagnostic": contains_all(
-            second_full.stderr,
-            ("pid=", "mode=full", "check for live mutmut"),
-        ),
+        "full_diagnostic": ".mutmut-run.lock" in second_full.stderr,
         "full_state": full_state,
         "full_status": second_full.returncode,
         "incremental_state": incremental_state,
         "incremental_status": second_incremental.returncode,
-        "lock_released": not (tmp_path / ".mutmut-run.lock").exists(),
         "old_state_removed": old_state_removed,
-        "owner_mode": owner["mode"],
-        "owner_pid": owner["pid"],
     } == {
         "command_log_after_release": "run\nexport-cicd-stats\n",
         "command_log_while_locked": "run\n",
@@ -152,102 +131,85 @@ def test_full_and_incremental_overlap_fail_before_touching_shared_state(tmp_path
         "full_status": 2,
         "incremental_state": (True, True),
         "incremental_status": 2,
-        "lock_released": True,
         "old_state_removed": True,
-        "owner_mode": "full",
-        "owner_pid": first.pid,
     }, f"{stdout}\n{stderr}"
 
 
-def test_term_stops_the_child_and_releases_the_lock(tmp_path: Path) -> None:
-    """A soft termination owns child shutdown and normal lock cleanup."""
+def test_a_killed_runner_leaves_the_lock_held_until_mutmut_exits(tmp_path: Path) -> None:
+    """The kernel holds the lock for the surviving mutmut and frees it without cleanup."""
     (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
-    (tmp_path / "block").touch()
-    process = start_transaction(tmp_path, "full")
-    status = -1
+    (tmp_path / "block-run").touch()
+    runner = start_transaction(tmp_path, "full")
+    try:
+        wait_until((tmp_path / "started").exists, "the run to start mutmut")
+        runner.kill()
+        runner_status = runner.wait(timeout=10)
+
+        (tmp_path / "block-run").unlink()
+        refused = run_transaction(tmp_path, "incremental")
+        (tmp_path / "release").touch()
+        wait_until(lambda: lock_is_free(tmp_path), "the surviving mutmut to exit")
+        rerun = run_transaction(tmp_path, "incremental")
+    finally:
+        (tmp_path / "release").touch()
+        _ = runner.communicate(timeout=10)
+
+    assert runner_status == -signal.SIGKILL
+    assert refused.returncode == 2, refused.stderr
+    assert rerun.returncode == 0, rerun.stderr
+    assert (tmp_path / "command.log").read_text(encoding="utf-8") == (
+        "run\nrun\nexport-cicd-stats\n"
+    )
+
+
+def test_a_descendant_that_outlives_a_failed_mutmut_keeps_the_lock(tmp_path: Path) -> None:
+    """The runner's own exit never frees the lock for a process still running."""
+    (tmp_path / "leave-descendant").touch()
+    (tmp_path / "failure-command").write_text("run", encoding="utf-8")
+    (tmp_path / "failure-code").write_text("7", encoding="utf-8")
+    try:
+        result = run_transaction(tmp_path, "full")
+        held_after_exit = not lock_is_free(tmp_path)
+    finally:
+        (tmp_path / "release").touch()
+    wait_until(lambda: lock_is_free(tmp_path), "the descendant to exit")
+
+    assert result.returncode == 7, result.stderr
+    assert held_after_exit
+
+
+def test_the_lock_is_held_through_export(tmp_path: Path) -> None:
+    """A run that has finished mutating still owns the shared report."""
+    (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
+    (tmp_path / "block-export-cicd-stats").touch()
+    first = start_transaction(tmp_path, "incremental")
+    first_status = -1
     stdout = stderr = ""
     try:
-        wait_for(tmp_path / "started")
-        process.terminate()
+        wait_until((tmp_path / "started").exists, "the run to start exporting")
+        refused = run_transaction(tmp_path, "incremental")
     finally:
-        status, stdout, stderr = complete_process(process)
+        first_status, stdout, stderr = complete_process(first, tmp_path / "release")
 
-    assert status == 143, f"{stdout}\n{stderr}"
-    assert not (tmp_path / ".mutmut-run.lock").exists()
-    assert (tmp_path / "command.log").read_text(encoding="utf-8") == "run\n"
-
-
-def test_term_never_releases_the_lock_while_a_descendant_survives(tmp_path: Path) -> None:
-    """A dead group leader cannot hide a TERM-resistant descendant."""
-    (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
-    (tmp_path / "spawn-term-resistant-descendant").touch()
-    process = start_transaction(tmp_path, "full")
-    descendant_pid = -1
-    status = -1
-    stdout = stderr = ""
-    try:
-        wait_for(tmp_path / "descendant-ready")
-        descendant_pid = int((tmp_path / "descendant.pid").read_text(encoding="utf-8"))
-        process.terminate()
-        status, stdout, stderr = complete_process(process)
-        sleep(0.1)
-
-        assert status == 143, f"{stdout}\n{stderr}"
-        assert not (tmp_path / "lock-released-while-descendant-alive").exists()
-        assert not process_exists(descendant_pid)
-        assert not (tmp_path / ".mutmut-run.lock").exists()
-    finally:
-        if process.poll() is None:
-            process.kill()
-            _ = process.communicate(timeout=10)
-        if descendant_pid > 0 and process_exists(descendant_pid):
-            os.kill(descendant_pid, signal.SIGKILL)
+    assert refused.returncode == 2, refused.stderr
+    assert first_status == 0, f"{stdout}\n{stderr}"
 
 
-def test_stale_lock_is_fail_closed_with_actionable_owner_diagnostics(tmp_path: Path) -> None:
-    """A hard-kill remnant requires explicit, process-aware recovery."""
-    lock = tmp_path / ".mutmut-run.lock"
-    lock.mkdir()
-    owner = {
-        "hostname": "build-host",
-        "mode": "incremental",
-        "pid": 4242,
-        "started_at": "2026-08-20T12:00:00+00:00",
-        "token": "stale-token",
-    }
-    (lock / "owner.json").write_text(f"{json.dumps(owner)}\n", encoding="utf-8")
-    shared_state = tmp_path / "mutants" / "shared-state"
-    shared_state.parent.mkdir()
-    shared_state.write_text("must remain\n", encoding="utf-8")
+def test_an_unknown_mode_is_refused_before_touching_shared_state(tmp_path: Path) -> None:
+    """An unknown mode cannot fall through to either transaction."""
+    cache = tmp_path / "mutants" / "cached-result"
+    cache.parent.mkdir()
+    cache.write_text("preserved\n", encoding="utf-8")
 
-    result = run_transaction(tmp_path, "full")
+    result = run_transaction(tmp_path, "both")
 
-    assert {
-        "command_started": (tmp_path / "command.log").exists(),
-        "diagnostic": contains_all(
-            result.stderr,
-            (
-                "pid=4242",
-                "mode=incremental",
-                "host=build-host",
-                "check for live mutmut",
-                "Only when none remain",
-                "remove .mutmut-run.lock/ and retry",
-            ),
-        ),
-        "lock_retained": lock.is_dir(),
-        "shared_state_retained": shared_state.is_file(),
-        "status": result.returncode,
-    } == {
-        "command_started": False,
-        "diagnostic": True,
-        "lock_retained": True,
-        "shared_state_retained": True,
-        "status": 2,
-    }
+    assert result.returncode == 2
+    assert "Usage" in result.stderr
+    assert cache.is_file()
+    assert not (tmp_path / "command.log").exists()
 
 
-def test_mutmut_command_failures_propagate_and_release_the_lock(tmp_path: Path) -> None:
+def test_mutmut_command_failures_propagate_unchanged(tmp_path: Path) -> None:
     """Each mutmut subprocess status stops the transaction unchanged."""
     for index, (failure_command, failure_code, expected_log) in enumerate(
         (
@@ -273,17 +235,15 @@ def test_mutmut_command_failures_propagate_and_release_the_lock(tmp_path: Path) 
         assert cache.is_file()
         assert not (project / "mutants" / "mutmut-cicd-stats.json").exists()
         assert (project / "command.log").read_text(encoding="utf-8") == expected_log
-        assert not (project / ".mutmut-run.lock").exists()
 
 
-def test_checker_failure_propagates_after_export_and_releases_the_lock(tmp_path: Path) -> None:
+def test_checker_failure_propagates_after_export(tmp_path: Path) -> None:
     """The final isolated checker remains inside the locked transaction."""
     result = run_transaction(tmp_path, "incremental")
 
     assert result.returncode == 1
     assert "No mutation floor" in result.stderr
     assert (tmp_path / "command.log").read_text(encoding="utf-8") == "run\nexport-cicd-stats\n"
-    assert not (tmp_path / ".mutmut-run.lock").exists()
 
 
 def test_score_checker_runs_isolated_from_a_sibling_module_shadow(tmp_path: Path) -> None:
@@ -304,4 +264,3 @@ def test_score_checker_runs_isolated_from_a_sibling_module_shadow(tmp_path: Path
     )
 
     assert result.returncode == 0, result.stderr
-    assert not (tmp_path / ".mutmut-run.lock").exists()

@@ -13,5 +13,5 @@ build/
 dist/
 
 .hypothesis/
-/.mutmut-run.lock/
+/.mutmut-run.lock
 /mutants/

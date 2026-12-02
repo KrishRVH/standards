@@ -5,14 +5,9 @@ from __future__ import annotations
 
 import json
 import os
-import signal
-import subprocess
 import sys
 from pathlib import Path
-from time import sleep
-from typing import Never
-
-TERM_RESISTANT_DESCENDANT = "term-resistant-descendant"
+from time import monotonic, sleep
 
 
 def append_command(command: str) -> None:
@@ -31,21 +26,28 @@ def configured_failure(command: str) -> int | None:
     return int(Path("failure-code").read_text(encoding="utf-8").strip())
 
 
-def wait_if_blocked() -> None:
-    """Expose a deterministic overlap window until the test releases it."""
-    if Path("spawn-term-resistant-descendant").is_file():
-        descendant: subprocess.Popen[bytes] = subprocess.Popen(  # noqa: S603 -- the interpreter and fixture path are test-owned constants
-            [sys.executable, "-I", str(Path(__file__).resolve()), TERM_RESISTANT_DESCENDANT],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        _ = descendant.wait()
-        return
-    if not Path("block").is_file():
+def wait_for_release() -> None:
+    """Wait for the test's release marker; a test may kill the runner, so the wait is bounded."""
+    deadline = monotonic() + 20
+    while not Path("release").exists() and monotonic() < deadline:
+        sleep(0.01)
+
+
+def wait_if_blocked(command: str) -> None:
+    """Expose a deterministic overlap window inside one command."""
+    if not Path(f"block-{command}").is_file():
         return
     Path("started").touch()
-    while not Path("release").exists():
-        sleep(0.01)
+    wait_for_release()
+
+
+def leave_descendant() -> None:
+    """Fork a process that outlives this command until the test releases it."""
+    if not Path("leave-descendant").is_file() or os.fork() != 0:
+        return
+    os.closerange(0, 3)
+    wait_for_release()
+    sys.exit(0)
 
 
 def export_report() -> None:
@@ -68,33 +70,19 @@ def export_report() -> None:
 
 def main(arguments: list[str]) -> int:
     """Implement the two mutmut subcommands used by the transaction runner."""
-    if arguments == [TERM_RESISTANT_DESCENDANT]:
-        run_term_resistant_descendant()
     if len(arguments) != 1 or arguments[0] not in {"run", "export-cicd-stats"}:
         return 2
     command = arguments[0]
     append_command(command)
+    if command == "run":
+        leave_descendant()
     failure = configured_failure(command)
     if failure is not None:
         return failure
-    if command == "run":
-        wait_if_blocked()
-    else:
+    wait_if_blocked(command)
+    if command == "export-cicd-stats":
         export_report()
     return 0
-
-
-def run_term_resistant_descendant() -> Never:
-    """Remain in the command process group and detect premature lock release."""
-    _ = signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    Path("descendant.pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
-    Path("descendant-ready").touch()
-    lock = Path(".mutmut-run.lock")
-    while lock.exists():
-        sleep(0.01)
-    Path("lock-released-while-descendant-alive").touch()
-    while True:
-        sleep(1)
 
 
 if __name__ == "__main__":

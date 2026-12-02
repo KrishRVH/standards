@@ -61,9 +61,7 @@ floor and coverage floor are regression alarms, not proof about each branch.
 Raising them is normal work; lowering them or classifying a mutant requires
 human approval. Carry survivors and classification reasons into the handoff.
 
-Read [mutation setup and lock recovery](README.md) before initializing
-`.mutmut-floor` or clearing `.mutmut-run.lock/`. Confirm that the runner and its
-descendants have stopped before removing a stale lock.
+Read [mutation setup](README.md) before initializing `.mutmut-floor`.
 
 ## Review and handoff
 

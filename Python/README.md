@@ -9,7 +9,7 @@ template) into a Python project and replace the placeholder package names:
 Merge `AGENTS.md` into the repository's agent guide; it holds the agent-driven
 doctrine the enforcement below mechanizes. Copy the catalog's
 `shared/.gitignore` too (or fold it into the repo's own): it keeps `mutants/`,
-`.mutmut-run.lock/`, `.hypothesis/`, and the other tool outputs out of version
+`.mutmut-run.lock`, `.hypothesis/`, and the other tool outputs out of version
 control. For the property-testing posture that `AGENTS.md` describes, register
 the Hypothesis `ci` profile in `tests/conftest.py`:
 
@@ -87,17 +87,13 @@ sweep against the committed `.mutmut-floor` ratchet. Its report must have
 internally consistent terminal counts and at least one executed mutant;
 skipped and no-test results do not count. The explicit
 `py:mutants:incremental` task reuses valid per-function results only for the
-inner loop. Both tasks hold `.mutmut-run.lock/` across state preparation,
-mutation, report export, and validation, so overlapping runs fail before they
-touch shared state. Normal exit, SIGINT, and SIGTERM release the lock only after
-the complete command process group exits; a TERM-resistant descendant is
-killed before cleanup. If descendant shutdown cannot be confirmed, or a hard
-kill bypasses cleanup, the lock remains fail closed. Check for live `mutmut`,
-mutation subprocess descendants, or transaction-runner processes first, then
-remove the lock only when none remain. The ratchet is a coarse regression
-alarm, not a per-mutant guarantee; a missing floor fails, and survivors in
-changed code are dispositioned in review. `py:build` verifies wheel and source
-distributions.
+inner loop. Both tasks hold a kernel lock on `.mutmut-run.lock` across state
+preparation, mutation, report export, and validation, so an overlapping run
+fails before it touches shared state. mutmut and the processes it forks
+inherit the lock, so it clears when the last of them exits, however the run
+ends, and needs no cleanup. The ratchet is a coarse regression alarm, not a
+per-mutant guarantee; a missing floor fails, and survivors in changed code are
+dispositioned in review. `py:build` verifies wheel and source distributions.
 Projects that want a heavier analysis profile can use `py:deep` for mypy,
 exact zero-missing documentation coverage, complexity, dataclass slots, and
 high-confidence dead-code checks.
