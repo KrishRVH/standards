@@ -14,8 +14,9 @@ dependency changes and commit it.
 
 Use `rust:mutants:diff` for changed-code feedback; its base defaults to
 `origin/main`, then local `main`, and can be set with `MUTANTS_BASE_REF`.
-Include new files in the Git diff before running it. Before handoff, run
-`mise run rust:standards:check`; report skipped checks and their reasons.
+Include new files in the Git diff before running it. Before handoff, run the
+project's aggregate `mise run standards:check`, which includes
+`rust:standards:check`; report skipped checks and their reasons.
 
 ## Ownership and state
 
@@ -56,10 +57,12 @@ Use an enum for a parameter that selects a mode or strategy; keep boolean
 data, including setter values, as `bool`.
 
 Represent filesystem paths with `Path` and `PathBuf`; convert them to text
-explicitly at presentation boundaries. Keep custom equality, ordering, and
-hashing consistent, and test their laws. Redact secrets in `Debug` and
-`Display`, and test the redaction. Omit `get_` on simple getters. Name `as_`,
-`to_`, and `into_` conversions by cost and ownership, as the
+explicitly at presentation boundaries. Give an identity its own type and derive
+its equality and hashing, so no comparison can omit a field. Keep custom
+equality, ordering, and hashing consistent, and test their laws. Redact
+secrets in `Debug` and `Display`, and test the redaction. Omit `get_` on
+simple getters. Name `as_`, `to_`, and `into_` conversions by cost and
+ownership, as the
 [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/naming.html#ad-hoc-conversions-follow-as_-to_-into_-conventions-c-conv)
 define them.
 
@@ -158,10 +161,8 @@ coarser exclusion changes the pinned task line and its policy test.
 Classification and coarser exclusions require human approval. Carry
 classifications and their reasons into the handoff.
 
-The full gate requires executed mutation evidence. Read [mutation operation
-and stale-lock recovery](README.md) before changing report paths, mutation
-selection, or transaction handling. Confirm no run is active before clearing
-a stale lock.
+The full gate requires executed mutation evidence. Read [mutation
+operation](README.md) before changing report paths or mutation selection.
 
 ## Dependencies and review
 

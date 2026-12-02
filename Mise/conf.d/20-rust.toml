@@ -24,9 +24,9 @@ run = "cargo fmt --all -- --check"
 # Cargo tasks share one build-directory lock, so the gate orders them from the
 # cheapest check to the full test run instead of letting them contend for it.
 # rust:policy and rust:mutants run beside them, and cargo-mutants builds in its
-# own copy of the tree. rust:policy's `cargo test` builds also take the shared
-# lock; the rest of its time goes to the lock self-test's shutdown timeouts and
-# to Clippy on the lint-wall probe, which uses a separate target directory.
+# own copy of the tree. rust:policy's `cargo test` build also takes the shared
+# lock; the rest of its time goes to Clippy on the lint-wall probe, which uses a
+# separate target directory.
 # tests/lint_wall.rs replays only rust:lint's run value: keep it one plain
 # command line that passes Cargo only the arguments the test lists, set no key
 # but description and run, and define rust:lint in no other mise file.
@@ -35,16 +35,8 @@ description = "Run Clippy for all Rust workspace targets/features"
 run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F clippy::allow_attributes -F clippy::allow_attributes_without_reason"
 
 [tasks."rust:policy"]
-description = "Self-test the mutation verifiers and prove the configured lint wall fires"
-run = """
-set -eu
-
-sh scripts/verify-mutants.sh --self-test
-sh scripts/mutants-lock.sh --self-test
-cargo test --locked --all-features --test lint_wall -- --ignored
-
-echo "The mutation verifiers and configured lint wall passed."
-"""
+description = "Prove the configured lint wall fires"
+run = "cargo test --locked --all-features --test lint_wall -- --ignored"
 
 # An explicit target flag such as --lib can skip Cargo's check of
 # [dependencies] and [build-dependencies], so this task keeps the default target
@@ -77,22 +69,23 @@ description = "Validate Rust package contents"
 wait_for = ["rust:test"]
 run = "cargo package --workspace --allow-dirty --locked"
 
+# Each mutation run reports into its own directory under target/, which
+# cargo-mutants leaves out of its build copy, so a run never reads or replaces
+# another run's evidence. A verified report is removed; a failed run keeps its
+# report at the printed path. --target-dir keeps every mutant build inside that
+# copy when the environment or a Cargo configuration names a shared directory,
+# where a mutant build would replace the project's own artifacts.
 [tasks."rust:mutants"]
 description = "Run mutation testing; a surviving mutant is a review finding"
 run = """
 set -eu
 
-. scripts/mutants-lock.sh
-acquire_mutants_task_lock full
-trap mutants_task_release_lock EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# cargo-mutants leaves an existing report untouched when it selects no mutants.
-rm -rf mutants.out
-run_mutants_task_child cargo mutants --no-config --output=. --workspace --all-features --test-workspace=true --cargo-arg=--locked
-run_mutants_task_child sh scripts/verify-mutants.sh full mutants.out
+mkdir -p target
+report="$(mktemp -d target/mutants.XXXXXX)"
+echo "A failed run keeps its report in $report/mutants.out"
+cargo mutants --no-config --output="$report" --workspace --all-features --test-workspace=true --cargo-arg=--locked --cargo-arg=--target-dir=target
+sh scripts/verify-mutants.sh full "$report/mutants.out"
+rm -rf "$report"
 """
 
 [tasks."rust:mutants:diff"]
@@ -140,21 +133,18 @@ if [ ! -s "$diff_file" ]; then
   exit 0
 fi
 
-. scripts/mutants-lock.sh
-acquire_mutants_task_lock diff
-trap 'mutants_task_release_lock; rm -f "$diff_file"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# cargo-mutants leaves an existing report untouched when it selects no mutants.
-rm -rf mutants.out
-run_mutants_task_child cargo mutants --no-config --output=. --workspace --all-features --test-workspace=true --cargo-arg=--locked --in-diff "$diff_file"
-if [ ! -d mutants.out ]; then
-  echo "The diff selects no mutants; nothing to verify."
+mkdir -p target
+report="$(mktemp -d target/mutants.XXXXXX)"
+echo "A failed run keeps its report in $report/mutants.out"
+cargo mutants --no-config --output="$report" --workspace --all-features --test-workspace=true --cargo-arg=--locked --cargo-arg=--target-dir=target --in-diff "$diff_file"
+# cargo-mutants writes no report when the diff selects no mutants.
+if [ ! -d "$report/mutants.out" ]; then
+  rm -rf "$report"
+  echo "The diff selects no mutants. This lane mutates changed production lines only; after a change to tests or what they read, run rust:mutants."
   exit 0
 fi
-run_mutants_task_child sh scripts/verify-mutants.sh diff mutants.out
+sh scripts/verify-mutants.sh diff "$report/mutants.out"
+rm -rf "$report"
 """
 
 [tasks."rust:machete"]

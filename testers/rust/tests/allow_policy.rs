@@ -1,7 +1,7 @@
 //! Executable contract for the first-party Rust source policy: suppression
 //! attributes, expectation scope, mutation skips, assertions outside test
 //! code, targets under `tests/`, and workspace lint inheritance. It also pins
-//! the cargo-mutants line and transaction steps of both mutation tasks.
+//! the cargo-mutants line and report steps of both mutation tasks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -18,7 +18,7 @@ use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{Expr, Lit, Meta, Token};
 
-const ROOT_EXCLUDED_DIRECTORIES: [&str; 4] = ["mutants.out", "mutants.out.old", "target", "vendor"];
+const ROOT_EXCLUDED_DIRECTORIES: [&str; 4] = [".scratch", "artifacts", "target", "vendor"];
 
 /// The lint groups of the pinned toolchain, as `rustc`, `clippy-driver`, and
 /// `rustdoc` list them with `-W help`. An expectation on a group silences
@@ -245,8 +245,8 @@ struct Attribute {
     end: usize,
 }
 
-/// Findings that need the module tree to tell test code apart, counted per
-/// file.
+/// Findings that need the module tree to tell test code apart, by file and
+/// source line.
 #[derive(Default)]
 struct ModuleFindings {
     /// Each walked file with its context.
@@ -254,23 +254,25 @@ struct ModuleFindings {
     /// The file of each `mod name;` declaration, at the path the walk found
     /// it.
     module_files: BTreeSet<PathBuf>,
-    module_expectations: BTreeMap<PathBuf, usize>,
-    mutation_skips: BTreeMap<PathBuf, usize>,
-    assertions: BTreeMap<PathBuf, usize>,
-    unresolved_modules: BTreeMap<PathBuf, usize>,
+    /// The source lines of each kind of finding, by file.
+    module_expectations: BTreeMap<PathBuf, BTreeSet<usize>>,
+    mutation_skips: BTreeMap<PathBuf, BTreeSet<usize>>,
+    assertions: BTreeMap<PathBuf, BTreeSet<usize>>,
+    unresolved_modules: BTreeMap<PathBuf, BTreeSet<usize>>,
 }
 
 fn allow_policy_violation_count(source: &str) -> Result<usize, proc_macro2::LexError> {
-    TokenStream::from_str(source).map(|tokens| allow_violations_in_tokens(&tokens))
+    TokenStream::from_str(source).map(|tokens| allow_violation_lines(&tokens).len())
 }
 
-fn allow_violations_in_tokens(tokens: &TokenStream) -> usize {
+/// The source line of each violating attribute, one entry per attribute.
+fn allow_violation_lines(tokens: &TokenStream) -> Vec<usize> {
     let token_trees: Vec<TokenTree> = tokens.clone().into_iter().collect();
-    let mut count = 0_usize;
+    let mut lines = Vec::new();
 
     for (index, token) in token_trees.iter().enumerate() {
         if let TokenTree::Group(group) = token {
-            count = count.saturating_add(allow_violations_in_tokens(&group.stream()));
+            lines.extend(allow_violation_lines(&group.stream()));
         }
 
         let Some(attribute) = attribute_at(&token_trees, index) else {
@@ -289,11 +291,11 @@ fn allow_violations_in_tokens(tokens: &TokenStream) -> usize {
                 })
             })
         {
-            count = count.saturating_add(1);
+            lines.push(token.span().start().line);
         }
     }
 
-    count
+    lines
 }
 
 fn contains_macro_metavariable(tokens: &TokenStream) -> bool {
@@ -476,21 +478,26 @@ fn path_name(path: &syn::Path) -> String {
         .join("::")
 }
 
-/// Counts the crate-level `#![expect]` attributes of a crate root, direct or
-/// nested in `cfg_attr`, that `matches` accepts. Inner attributes inside
-/// modules and items are deeper in the token tree and stay out of the count.
-fn crate_level_expectation_count(tokens: &TokenStream, matches: fn(&Meta) -> bool) -> usize {
+/// The source line of each crate-level `#![expect]` attribute of a crate
+/// root, direct or nested in `cfg_attr`, that `matches` accepts. Inner
+/// attributes inside modules and items are deeper in the token tree and are
+/// not reported.
+fn crate_level_expectation_lines(tokens: &TokenStream, matches: fn(&Meta) -> bool) -> Vec<usize> {
     let token_trees: Vec<TokenTree> = tokens.clone().into_iter().collect();
-    (0..token_trees.len())
-        .filter_map(|index| attribute_at(&token_trees, index))
-        .filter(|attribute| {
-            attribute.inner
-                && attribute
-                    .meta
-                    .as_ref()
-                    .is_some_and(|meta| meta_contains(meta, matches))
+    token_trees
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| {
+            attribute_at(&token_trees, *index).is_some_and(|attribute| {
+                attribute.inner
+                    && attribute
+                        .meta
+                        .as_ref()
+                        .is_some_and(|meta| meta_contains(meta, matches))
+            })
         })
-        .count()
+        .map(|(_, token)| token.span().start().line)
+        .collect()
 }
 
 fn is_expectation(meta: &Meta) -> bool {
@@ -578,9 +585,16 @@ fn cfg_requires_test(predicate: &Meta) -> bool {
     }
 }
 
-fn count_in(counts: &mut BTreeMap<PathBuf, usize>, path: &Path) {
-    let count = counts.entry(path.to_path_buf()).or_default();
-    *count = count.saturating_add(1);
+fn record(lines: &mut BTreeMap<PathBuf, BTreeSet<usize>>, path: &Path, line: usize) {
+    lines.entry(path.to_path_buf()).or_default().insert(line);
+}
+
+/// `line 3` or `lines 3, 9`: where a violation message points.
+fn line_list(lines: impl IntoIterator<Item = usize>) -> String {
+    let lines: BTreeSet<usize> = lines.into_iter().collect();
+    let noun = if lines.len() == 1 { "line" } else { "lines" };
+    let numbers: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    format!("{noun} {}", numbers.join(", "))
 }
 
 impl ScopedExpectation {
@@ -756,6 +770,13 @@ impl TokenLevel<'_> {
             .and_then(|previous| self.trees.get(previous))
     }
 
+    /// The source line of the token at `index`.
+    fn line(&self, index: usize) -> usize {
+        self.trees
+            .get(index)
+            .map_or(0, |token| token.span().start().line)
+    }
+
     /// Handles punctuation and returns how many further tokens it consumed.
     fn punctuation(
         &mut self,
@@ -809,12 +830,20 @@ impl TokenLevel<'_> {
         if meta_contains(meta, is_mutants_skip)
             && !is_reasoned_function_skip(&self.trees, &attribute)
         {
-            count_in(&mut findings.mutation_skips, &self.source.path);
+            record(
+                &mut findings.mutation_skips,
+                &self.source.path,
+                self.line(index),
+            );
         }
         let expectation = ScopedExpectation::of(meta);
         if attribute.inner {
             if self.module_scope && expectation.forbidden_module_wide(self.context.test) {
-                count_in(&mut findings.module_expectations, &self.source.path);
+                record(
+                    &mut findings.module_expectations,
+                    &self.source.path,
+                    self.line(index),
+                );
             }
         } else {
             let attributes = &mut self.item.attributes;
@@ -841,7 +870,7 @@ impl TokenLevel<'_> {
         if is_assertion_macro(identifier)
             && matches!(next, Some(TokenTree::Ident(rename)) if rename == "as")
         {
-            self.count_assertion(findings);
+            self.record_assertion(index, findings);
         }
         // Keywords only: a raw identifier such as `r#mod` is not one.
         let keyword = identifier.to_string();
@@ -861,7 +890,11 @@ impl TokenLevel<'_> {
                 .expectation
                 .forbidden_module_wide(self.here().test)
             {
-                count_in(&mut findings.module_expectations, &self.source.path);
+                record(
+                    &mut findings.module_expectations,
+                    &self.source.path,
+                    self.line(index),
+                );
             }
         }
         if ITEM_KEYWORDS.contains(&keyword.as_str()) && self.item.kind == ItemKind::Unknown {
@@ -883,15 +916,19 @@ impl TokenLevel<'_> {
             // A macro body runs wherever the macro expands.
             self.item.run_time |= self.here().compile_time;
         } else if is_assertion_macro(identifier) {
-            self.count_assertion(findings);
+            self.record_assertion(index, findings);
         }
         Ok(())
     }
 
-    fn count_assertion(&self, findings: &mut ModuleFindings) {
+    fn record_assertion(&self, index: usize, findings: &mut ModuleFindings) {
         let here = self.here();
         if !here.test && !here.compile_time {
-            count_in(&mut findings.assertions, &self.source.path);
+            record(
+                &mut findings.assertions,
+                &self.source.path,
+                self.line(index),
+            );
         }
     }
 
@@ -950,7 +987,11 @@ impl TokenLevel<'_> {
         };
         let attributes = mem::take(&mut self.item.attributes);
         if attributes.expectation.forbidden_module_wide(context.test) {
-            count_in(&mut findings.module_expectations, &self.source.path);
+            record(
+                &mut findings.module_expectations,
+                &self.source.path,
+                self.line(index),
+            );
         }
         // A macro can name the module with a metavariable, whose file the
         // walk cannot find.
@@ -979,7 +1020,7 @@ impl TokenLevel<'_> {
             Some(TokenTree::Punct(semicolon)) if semicolon.as_char() == ';' => {
                 // The source-reference check rejects a `path` attribute.
                 if !attributes.custom_path {
-                    self.module_file(name, child_directory, context, findings)?;
+                    self.module_file(name, self.line(index), child_directory, context, findings)?;
                 }
                 Ok(body_index.saturating_sub(index).saturating_sub(1))
             },
@@ -992,6 +1033,7 @@ impl TokenLevel<'_> {
     fn module_file(
         &self,
         name: &str,
+        line: usize,
         child_directory: PathBuf,
         context: CodeContext,
         findings: &mut ModuleFindings,
@@ -1004,7 +1046,7 @@ impl TokenLevel<'_> {
         .filter(|path| path.is_file())
         .collect();
         if files.is_empty() {
-            count_in(&mut findings.unresolved_modules, &self.source.path);
+            record(&mut findings.unresolved_modules, &self.source.path, line);
         }
         for path in files {
             findings.module_files.insert(path.clone());
@@ -1188,11 +1230,12 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
         let Ok(tokens) = TokenStream::from_str(&fs::read_to_string(crate_root)?) else {
             continue;
         };
-        let count = crate_level_expectation_count(&tokens, is_expectation);
-        if count != 0 {
+        let lines = crate_level_expectation_lines(&tokens, is_expectation);
+        if !lines.is_empty() {
             violations.push(format!(
-                "{} has crate-level #![expect] attributes ({count}); outside test targets, put each expectation on the smallest enclosing statement or item",
-                crate_root.display()
+                "{} has crate-level #![expect] attributes ({}); outside test targets, put each expectation on the smallest enclosing statement or item",
+                crate_root.display(),
+                line_list(lines)
             ));
         }
     }
@@ -1200,10 +1243,12 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
         let Ok(tokens) = TokenStream::from_str(&fs::read_to_string(crate_root)?) else {
             continue;
         };
-        if crate_level_expectation_count(&tokens, expects_arithmetic) != 0 {
+        let lines = crate_level_expectation_lines(&tokens, expects_arithmetic);
+        if !lines.is_empty() {
             violations.push(format!(
-                "{} has a crate-level arithmetic expectation; test code takes no arithmetic expectation, so use checked_ methods (AGENTS.md)",
-                crate_root.display()
+                "{} has crate-level arithmetic expectations ({}); test code takes no arithmetic expectation, so use checked_ methods (AGENTS.md)",
+                crate_root.display(),
+                line_list(lines)
             ));
         }
     }
@@ -1214,33 +1259,38 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
     for crate_root in &test_crate_roots {
         walk_crate(crate_root, true, &mut findings)?;
     }
-    // Enumeration prunes `target/` and `vendor/` at a package root, but a
-    // module the compiler reaches there is first-party source.
+    // Enumeration prunes directories such as `target/` and `vendor/` at a
+    // package root, but a module the compiler reaches there is first-party
+    // source.
     for module_file in &findings.module_files {
         scan_source_file(module_file, &canonical_root, &mut visited, &mut violations)?;
     }
-    for (path, count) in &findings.module_expectations {
+    for (path, lines) in &findings.module_expectations {
         violations.push(format!(
-            "{} has module-, impl-, or trait-wide expectations of panic or clippy::disallowed_* lints ({count}); outside test code, put each on the smallest enclosing statement or item, and use checked_ methods for test arithmetic (AGENTS.md)",
-            path.display()
+            "{} has module-, impl-, or trait-wide expectations of panic or clippy::disallowed_* lints ({}); outside test code, put each on the smallest enclosing statement or item, and use checked_ methods for test arithmetic (AGENTS.md)",
+            path.display(),
+            line_list(lines.iter().copied())
         ));
     }
-    for (path, count) in &findings.mutation_skips {
+    for (path, lines) in &findings.mutation_skips {
         violations.push(format!(
-            "{} has mutants::skip attributes that are bare, blank, nested in cfg_attr, inner, or not on a function ({count}); put #[mutants::skip(reason = \"...\")] on the one function whose mutants no test can distinguish (AGENTS.md)",
-            path.display()
+            "{} has mutants::skip attributes that are bare, blank, nested in cfg_attr, inner, or not on a function ({}); put #[mutants::skip(reason = \"...\")] on the one function whose mutants no test can distinguish (AGENTS.md)",
+            path.display(),
+            line_list(lines.iter().copied())
         ));
     }
-    for (path, count) in &findings.unresolved_modules {
+    for (path, lines) in &findings.unresolved_modules {
         violations.push(format!(
-            "{} declares modules whose files the policy scanner cannot find ({count}); name each module literally and keep its file at name.rs or name/mod.rs",
-            path.display()
+            "{} declares modules whose files the policy scanner cannot find ({}); name each module literally and keep its file at name.rs or name/mod.rs",
+            path.display(),
+            line_list(lines.iter().copied())
         ));
     }
-    for (path, count) in &findings.assertions {
+    for (path, lines) in &findings.assertions {
         violations.push(format!(
-            "{} calls assert!, assert_eq!, or assert_ne! outside test code ({count}); return a typed error instead (AGENTS.md)",
-            path.display()
+            "{} calls assert!, assert_eq!, or assert_ne! outside test code ({}); return a typed error instead (AGENTS.md)",
+            path.display(),
+            line_list(lines.iter().copied())
         ));
     }
     violations.sort();
@@ -1632,11 +1682,12 @@ fn scan_source_file(
         },
     };
 
-    let count = allow_violations_in_tokens(&tokens);
-    if count != 0 {
+    let lines = allow_violation_lines(&tokens);
+    if !lines.is_empty() {
         violations.push(format!(
-            "{} has #[allow] or #[warn] attributes, broad or blank-reason #[expect] attributes, or attributes forwarded from macro metavariables ({count}); use one lint, under its current name, in an #[expect] whose reason names the invariant, on the smallest enclosing statement or item (AGENTS.md)",
-            canonical_path.display()
+            "{} has #[allow] or #[warn] attributes, broad or blank-reason #[expect] attributes, or attributes forwarded from macro metavariables ({}); use one lint, under its current name, in an #[expect] whose reason names the invariant, on the smallest enclosing statement or item (AGENTS.md)",
+            canonical_path.display(),
+            line_list(lines)
         ));
     }
 
@@ -1649,7 +1700,7 @@ fn scan_source_file(
                     visited,
                     violations,
                 )?;
-            }
+            },
             SourceReference::OpaqueInclude => violations.push(format!(
                 "{} uses a non-literal include!; use a project-relative string literal so the policy scanner can inspect the compiler input",
                 canonical_path.display()
@@ -2026,18 +2077,19 @@ fn rejects_crate_level_arithmetic_expectations_in_test_targets() {
             ),
             (
                 "tests/conditional.rs",
-                "#![cfg_attr(unix, expect(clippy::arithmetic_side_effects, reason = \"bounded\"))]\n",
+                "// Bounded generators.\n#![cfg_attr(unix, expect(clippy::arithmetic_side_effects, reason = \"bounded\"))]\n",
             ),
         ],
     )
     .expect("fixture project should be readable");
 
     assert_eq!(violations.len(), 2, "{violations:?}");
-    for crate_root in ["tests/properties.rs", "tests/conditional.rs"] {
+    for (crate_root, line) in [("tests/properties.rs", 1), ("tests/conditional.rs", 2)] {
+        let finding = format!("crate-level arithmetic expectations (line {line})");
         assert!(
-            violations.iter().any(|violation| {
-                violation.contains(crate_root) && violation.contains("arithmetic expectation")
-            }),
+            violations
+                .iter()
+                .any(|violation| violation.contains(crate_root) && violation.contains(&finding)),
             "arithmetic expectation in {crate_root} was not rejected: {violations:?}"
         );
     }
@@ -2098,19 +2150,19 @@ fn rejects_module_wide_panic_expectations_outside_test_code() {
     .expect("fixture project should be readable");
 
     assert_eq!(violations.len(), 3, "{violations:?}");
-    for (file, count) in [
-        ("src/lib.rs", 4),
-        ("src/imp.rs", 1),
-        ("tests/integration.rs", 1),
+    for (file, lines) in [
+        ("src/lib.rs", "lines 4, 6, 11, 20"),
+        ("src/imp.rs", "line 1"),
+        ("tests/integration.rs", "line 3"),
     ] {
         assert!(
             violations.iter().any(|violation| {
                 violation.contains(file)
                     && violation.contains(&format!(
-                        "expectations of panic or clippy::disallowed_* lints ({count})"
+                        "expectations of panic or clippy::disallowed_* lints ({lines})"
                     ))
             }),
-            "module-wide expectations in {file} were not counted: {violations:?}"
+            "module-wide expectations in {file} were not located: {violations:?}"
         );
     }
 }
@@ -2161,8 +2213,10 @@ fn rejects_impl_and_trait_wide_panic_expectations_outside_test_code() {
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert!(
         violations[0].contains("src/lib.rs")
-            && violations[0].contains("expectations of panic or clippy::disallowed_* lints (4)"),
-        "impl- and trait-wide expectations were not counted: {violations:?}"
+            && violations[0].contains(
+                "expectations of panic or clippy::disallowed_* lints (lines 4, 6, 12, 18)"
+            ),
+        "impl- and trait-wide expectations were not located: {violations:?}"
     );
 }
 
@@ -2197,8 +2251,9 @@ fn rejects_module_impl_and_trait_wide_state_wall_expectations_outside_test_code(
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert!(
         violations[0].contains("src/lib.rs")
-            && violations[0].contains("expectations of panic or clippy::disallowed_* lints (3)"),
-        "state-wall expectations were not counted: {violations:?}"
+            && violations[0]
+                .contains("expectations of panic or clippy::disallowed_* lints (lines 3, 6, 9)"),
+        "state-wall expectations were not located: {violations:?}"
     );
 }
 
@@ -2246,8 +2301,9 @@ fn rejects_mutation_skips_outside_the_reasoned_function_form() {
 
     assert_eq!(violations.len(), 1, "{violations:?}");
     assert!(
-        violations[0].contains("src/lib.rs") && violations[0].contains("not on a function (9)"),
-        "mutation skips were not counted: {violations:?}"
+        violations[0].contains("src/lib.rs")
+            && violations[0].contains("not on a function (lines 2, 3, 5, 7, 9, 11, 13, 16, 30)"),
+        "mutation skips were not located: {violations:?}"
     );
 }
 
@@ -2448,22 +2504,22 @@ fn rejects_assertions_outside_test_code() {
     .expect("fixture project should be readable");
 
     let expected = [
-        ("src/lib.rs", 9),
-        ("src/checks.rs", 2),
-        ("src/nested/sub.rs", 1),
-        ("src/directory/mod.rs", 1),
-        ("src/inline/deeper.rs", 1),
-        ("src/body.rs", 1),
-        ("src/shared.rs", 1),
+        ("src/lib.rs", "lines 10, 15, 18, 27, 45, 51, 72, 80, 97"),
+        ("src/checks.rs", "lines 3, 5"),
+        ("src/nested/sub.rs", "line 2"),
+        ("src/directory/mod.rs", "line 2"),
+        ("src/inline/deeper.rs", "line 2"),
+        ("src/body.rs", "line 2"),
+        ("src/shared.rs", "line 1"),
     ];
     assert_eq!(violations.len(), expected.len(), "{violations:?}");
-    for (file, count) in expected {
+    for (file, lines) in expected {
         assert!(
             violations.iter().any(|violation| {
                 violation.contains(file)
-                    && violation.contains(&format!("outside test code ({count})"))
+                    && violation.contains(&format!("outside test code ({lines})"))
             }),
-            "assertions in {file} were not counted: {violations:?}"
+            "assertions in {file} were not located: {violations:?}"
         );
     }
 }
@@ -2498,8 +2554,8 @@ fn rejects_module_declarations_the_walk_cannot_resolve() {
     assert!(
         violations
             .iter()
-            .any(|violation| violation.contains("cannot find (2)")),
-        "unresolved modules were not counted: {violations:?}"
+            .any(|violation| violation.contains("cannot find (lines 2, 5)")),
+        "unresolved modules were not located: {violations:?}"
     );
     assert!(
         violations
@@ -2564,11 +2620,11 @@ fn rejects_policy_attributes_behind_boolean_cfg_attr_predicates() {
     let crate_root =
         "#![cfg_attr(true, expect(clippy::unwrap_used, reason = \"claimed exception\"))]";
     assert_eq!(
-        crate_level_expectation_count(
+        crate_level_expectation_lines(
             &TokenStream::from_str(crate_root).expect("valid Rust tokens"),
             is_expectation
         ),
-        1
+        [1]
     );
     let module = "#[cfg_attr(true, path = \"payload.inc\")] mod payload;";
     assert_eq!(
@@ -3171,14 +3227,17 @@ fn rejects_opaque_includes_and_custom_module_paths() {
 }
 
 #[test]
-fn prunes_generated_roots_without_hiding_nested_source_directories() {
+fn prunes_excluded_roots_without_hiding_nested_source_directories() {
     let root = policy_fixture_root("nested-exclusion").expect("fixture root should be creatable");
-    fs::create_dir_all(root.join("vendor")).expect("root vendor directory should be creatable");
-    fs::write(
-        root.join("vendor/generated.rs"),
-        "#[allow(dead_code)] fn generated() {}",
-    )
-    .expect("generated source should be writable");
+    for excluded in [".scratch", "artifacts", "vendor"] {
+        let directory = root.join(excluded);
+        fs::create_dir_all(&directory).expect("excluded root directory should be creatable");
+        fs::write(
+            directory.join("generated.rs"),
+            "#[allow(dead_code)] fn generated() {}",
+        )
+        .expect("excluded source should be writable");
+    }
 
     let nested = root.join("src/vendor");
     fs::create_dir_all(&nested).expect("nested vendor source should be creatable");
@@ -3341,9 +3400,9 @@ fn project_sources_contain_no_policy_violations() {
 }
 
 /// The cargo-mutants line of both mutation lanes: every workspace test runs,
-/// the report lands under the project root, `--no-config` keeps
+/// the report lands in the run's own directory, `--no-config` keeps
 /// `.cargo/mutants.toml` from excluding mutants, and no flag excludes any.
-const MUTANTS_COMMAND: &str = "run_mutants_task_child cargo mutants --no-config --output=. --workspace --all-features --test-workspace=true --cargo-arg=--locked";
+const MUTANTS_COMMAND: &str = "cargo mutants --no-config --output=\"$report\" --workspace --all-features --test-workspace=true --cargo-arg=--locked --cargo-arg=--target-dir=target";
 
 #[test]
 fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
@@ -3359,22 +3418,11 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
     };
 
     for contract in [
-        ". scripts/mutants-lock.sh",
-        "trap mutants_task_release_lock EXIT",
-    ] {
-        assert!(
-            full.contains(contract),
-            "the full mutation task is missing transaction-lock contract {contract}"
-        );
-    }
-    for contract in [
         "refs/remotes/origin/main^{commit}",
         "refs/heads/main^{commit}",
         "$base_ref^{commit}",
         "git merge-base HEAD \"$base_commit\"",
         "git add -N <path>",
-        ". scripts/mutants-lock.sh",
-        "mutants_task_release_lock",
     ] {
         assert!(
             diff.contains(contract),
@@ -3400,10 +3448,9 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
             "the {lane} mutation task must run cargo-mutants with exactly this line; a configuration file or another flag can exclude mutants, and a coarser exclusion needs human approval of the line (AGENTS.md)"
         );
         let steps = [
-            format!("acquire_mutants_task_lock {lane}"),
-            "rm -rf mutants.out".to_owned(),
-            "run_mutants_task_child cargo mutants ".to_owned(),
-            format!("sh scripts/verify-mutants.sh {lane} mutants.out"),
+            "report=\"$(mktemp -d target/mutants.XXXXXX)\"".to_owned(),
+            "cargo mutants ".to_owned(),
+            format!("sh scripts/verify-mutants.sh {lane} \"$report/mutants.out\""),
         ];
         let positions: Vec<usize> = steps
             .iter()
@@ -3414,14 +3461,16 @@ fn mutation_tasks_preserve_workspace_and_base_resolution_contracts() {
             .collect();
         assert!(
             positions.is_sorted(),
-            "the {lane} mutation task must clear the previous report under its lock, then run and verify cargo-mutants"
+            "the {lane} mutation task must give the run its own report directory, then run cargo-mutants and verify that report"
         );
     }
-    let no_report = diff.find("if [ ! -d mutants.out ]; then").expect(
-        "the diff mutation task must pass without a report when the diff selects no mutants",
-    );
+    let no_report = diff
+        .find("if [ ! -d \"$report/mutants.out\" ]; then")
+        .expect(
+            "the diff mutation task must pass without a report when the diff selects no mutants",
+        );
     let diff_run = diff
-        .find("run_mutants_task_child cargo mutants ")
+        .find("cargo mutants ")
         .expect("the diff mutation task should run cargo-mutants");
     assert!(
         diff_run < no_report,

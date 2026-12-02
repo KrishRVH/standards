@@ -34,10 +34,6 @@ together; individual sites inside an application use a reasoned `#[expect]`.
 
 ## Tooling
 
-The mutation transaction runner uses `setsid` and process-group signals on
-Linux. Adapt and test that boundary before using the complete gate on another
-operating system.
-
 ```sh
 mise install
 mise run rust:lock
@@ -142,9 +138,10 @@ procedural-macro output, so a macro that synthesizes an `allow`, `warn`, or `exp
 generated tokens remains a prohibited reviewer-owned wall bypass rather than a
 supported exception. Comments and strings containing attribute-shaped text
 remain legal, and vendored dependencies are outside this first-party policy.
-Generated/dependency directories such as `target/` and `vendor/` are excluded
-at each accepted workspace package root, so an ordinary nested source directory
-with the same basename cannot hide compiler inputs. A module the compiler
+Generated and dependency directories such as `target/` and `vendor/`, and the
+shared guide's untracked `.scratch/` and `artifacts/`, are excluded at each
+accepted workspace package root, so an ordinary nested source directory with
+the same basename cannot hide compiler inputs. A module the compiler
 reaches inside one through a `mod` declaration is scanned too. Literal `include!` inputs
 are followed recursively regardless of extension; cycles are harmless. A source
 file that starts with a shebang line fails: rustc skips that line and the
@@ -192,8 +189,7 @@ lint, and the test lists the diagnostic codes the probe must keep marking;
 change both together with the wall. The `.rs.in` extension keeps the probe's
 deliberate violations out of the project's builds and the `allow` scan. A
 non-ignored test in the same file fails if the proof command disappears from
-`rust:policy`; it cannot show that the command runs. `rust:policy` also
-self-tests the mutation-report verifier and the mutation transaction lock.
+`rust:policy`; it cannot show that the command runs.
 
 Use `rust:lock` to deliberately refresh `Cargo.lock` after dependency changes
 without upgrading unrelated packages. Every other Cargo task that resolves
@@ -224,8 +220,16 @@ builds and gets tested.
 `rust:mutants` runs the full mutation sweep and runs all workspace tests against
 each mutant. Both lanes pass `--no-config`, so cargo-mutants ignores
 `.cargo/mutants.toml` and no configuration file can exclude mutants or move
-the report. They clear `mutants.out/` and force cargo-mutants to write it under
-the project root, so the verifier never reads a previous run's evidence.
+the report. Each run writes its report to a fresh directory under `target/`,
+which cargo-mutants leaves out of its build copy, so the verifier reads only
+that run's evidence. Both lanes pass Cargo `--target-dir=target`, so every
+mutant builds inside that copy; under an inherited `CARGO_TARGET_DIR` or a
+configured shared target directory, a mutant build would otherwise replace the
+project's own artifacts. Each run prints where a failed run keeps its report; a
+verified report is removed. A signal to the task's process group, as Ctrl-C
+sends, stops cargo-mutants. A signal to the `mise run` process alone leaves
+cargo-mutants to finish in its own build copy and report directory, where it
+cannot affect another run.
 `tests/allow_policy.rs` pins each lane's cargo-mutants command line in the
 task fragment, so an exclusion flag is a visible edit to the task and its
 policy test; unlike the `rust:lint` proof, the pin does not see a task that
@@ -244,21 +248,28 @@ a skip; that is a review item. After cargo-mutants succeeds,
 each lane validates its native JSON and outcome lists. The full lane requires
 at least one mutant to have actually run; the diff lane passes without a report
 when the diff selects no mutants. A nonempty all-unviable report fails in either
-lane. A surviving mutant is a review finding, not a statistic. Both mutation
-lanes hold the same project-local lock through cargo-mutants and post-run
-verification, so a concurrent run fails before it can replace the report; a
-stale-lock failure names the directory to remove after confirming no run is
-active. `rust:mutants:diff` mutates only code changed relative to
+lane. A surviving mutant is a review finding, not a statistic.
+`rust:mutants:diff` mutates only code changed relative to
 `MUTANTS_BASE_REF` for the inner loop. An explicit value resolves exactly as
 supplied; otherwise the task prefers `refs/remotes/origin/main` over the local
 `main` branch. It hands cargo-mutants the diff from the merge base and reports
-how to fetch full history when no merge base exists. Untracked files fail the lane with `git add -N` guidance because Git
-diff cannot review them. The catalog's copyable `shared/.gitignore` already
-excludes `mutants.out/` and `mutants.out.old/`; commit `proptest-regressions/`.
-On large projects, swap `rust:mutants` for `rust:mutants:diff` in the PR gate
-and move the full sweep to a scheduled job; give the workflow's checkout step
-`fetch-depth: 0` first, or the diff task cannot resolve `MUTANTS_BASE_REF` in a
-shallow CI clone.
+how to fetch full history when no merge base exists. Untracked files fail the
+lane with `git add -N` guidance because Git diff cannot review them.
+
+The diff lane proves less than the full sweep. It mutates changed production
+lines only, so a change that only weakens a test, a helper, or a fixture
+selects no mutants and passes. A project too large to sweep on every pull
+request can gate pull requests on `rust:mutants:diff` and schedule
+`rust:mutants`; the schedule then finds such a regression after the merge, so
+run the full sweep before merging a change to tests or to what they read. Give
+the workflow's checkout step `fetch-depth: 0` first, or the diff task cannot
+resolve `MUTANTS_BASE_REF` in a shallow CI clone.
+
+Both lanes build with `--all-features`, and cargo-mutants mutates source
+without evaluating `cfg`. Code that `--all-features` compiles out, such as an
+item under `#[cfg(not(feature = "compact"))]`, still gets mutants that no test
+can catch; any other feature set moves the gap to the opposite condition. Make
+such a choice a value the composition root selects.
 
 `.github/` ships a hash-pinned `quality.yml` workflow that runs the gate on
 pull requests, pushes, and merge-queue groups, and a PR template whose

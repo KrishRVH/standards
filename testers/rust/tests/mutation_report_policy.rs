@@ -140,7 +140,7 @@ fn verify_report(mode: ReportMode, report_directory: &Path) -> Result<(u64, u64)
     verify_outcome_lists(report_directory, reported)?;
 
     let executed = reported.executed()?;
-    if matches!(mode, ReportMode::Full) && (report.total_mutants == 0 || executed == 0) {
+    if matches!(mode, ReportMode::Full) && executed == 0 {
         return Err("full mutation testing must execute at least one mutant".to_owned());
     }
     if report.total_mutants > 0 && executed == 0 {
@@ -203,7 +203,6 @@ fn verify_outcome_lists(report_directory: &Path, counts: Counts) -> Result<(), S
 }
 
 #[test]
-#[ignore = "run by rust:policy"]
 fn accepts_consistent_full_and_empty_diff_reports() {
     let caught = TestReport::new(
         "caught",
@@ -221,7 +220,6 @@ fn accepts_consistent_full_and_empty_diff_reports() {
 }
 
 #[test]
-#[ignore = "run by rust:policy"]
 fn rejects_malformed_trailing_and_duplicate_json() {
     let malformed = TestReport::with_document("malformed", "THIS IS NOT JSON")
         .expect("create malformed report");
@@ -287,7 +285,6 @@ fn rejects_malformed_trailing_and_duplicate_json() {
 }
 
 #[test]
-#[ignore = "run by rust:policy"]
 fn rejects_inconsistent_and_all_unviable_reports() {
     let inconsistent = TestReport::new(
         "inconsistent",

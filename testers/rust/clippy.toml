@@ -25,7 +25,7 @@ allow-unwrap-in-tests = true
 disallowed-types = [
     { path = "std::sync::Mutex", reason = "send the event to the state's owning thread over a channel instead of reaching into state through a lock (AGENTS.md ownership and state)" },
     { path = "std::sync::RwLock", reason = "send the event to the state's owning thread over a channel instead of reaching into state through a lock (AGENTS.md ownership and state)" },
-    { path = "std::rc::Rc", reason = "shared ownership hides the owner; give the value one owner and pass it as an event or borrow (AGENTS.md ownership and state)" },
+    { path = "std::rc::Rc", reason = "shared ownership hides the owner; give the value one owner and pass it as an event or borrow, or share an immutable snapshot through Arc (AGENTS.md ownership and state)" },
     { path = "std::cell::RefCell", reason = "runtime borrow panics replace compile-time ownership; restructure so the owner mutates directly (AGENTS.md ownership and state)" },
     { path = "std::cell::Cell", reason = "interior mutability hides writes; restructure so the owner mutates directly (AGENTS.md ownership and state)" },
     { path = "std::cell::OnceCell", reason = "a lazily set cell hides when state is written; compute the value where the owner is built (AGENTS.md ownership and state)" },
@@ -61,7 +61,7 @@ disallowed-macros = [
 ]
 
 disallowed-methods = [
-    { path = "std::process::abort", reason = "no unwind, no destructors, no message; return an error from main or use the panic path the doctrine already forbids you to reach (AGENTS.md invariants and errors)" },
+    { path = "std::process::abort", reason = "no unwind, no destructors, no message; return an error from main, or panic through a justified expect (AGENTS.md invariants and errors)" },
     { path = "std::boxed::Box::leak", reason = "a deliberate leak is ambient 'static state; own the value on the root model or justify the leak at the use site (AGENTS.md ownership and state)" },
     { path = "std::mem::ManuallyDrop::new", reason = "suppressing Drop is a leak or an ownership dodge; restructure ownership instead (AGENTS.md invariants and errors)" },
     # Clocks and randomness are inputs (AGENTS.md): a transition that reads
