@@ -794,13 +794,6 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
     [[ "$installed_version" == "$latest_version" ]] ||
       die "installed Neovim reports version $installed_version, expected $latest_version"
 
-    # Remove Ubuntu's package only after its replacement is active and verified.
-    if dpkg -s neovim-runtime > /dev/null 2>&1 || dpkg -s neovim > /dev/null 2>&1; then
-      apt_get remove neovim neovim-runtime || true
-      apt_get autoremove || true
-      hash -r 2> /dev/null || true
-    fi
-
     /usr/local/bin/nvim --version | head -n 2
     sudo rm -rf "/opt/${asset_dir}.previous"
     rm -rf "$tmpdir" || true
@@ -2318,13 +2311,6 @@ _WSL_BASH_LOADED=1
 # Register Bash completions before initializing the editor.
 [[ -r /usr/share/bash-completion/bash_completion ]] && source /usr/share/bash-completion/bash_completion
 
-set -o emacs
-bind '"\e[1;5D": backward-word'
-bind '"\e[1;5C": forward-word'
-bind '"\e[1;3D": backward-word'
-bind '"\e[1;3C": forward-word'
-bind '"\e[A": previous-history'
-bind '"\e[B": next-history'
 shopt -s autocd histappend checkwinsize cmdhist lithist histverify
 HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/bash/history"
 HISTSIZE=10000

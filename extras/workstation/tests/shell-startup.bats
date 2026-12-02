@@ -64,27 +64,15 @@ SHIM
   fi
   : > "$fixture/calls"
   # shellcheck disable=SC2016 # The child bash expands its own parameters.
-  run env -i HOME="$fixture" TERM=xterm-256color EDITOR=nvim \
+  run env -i HOME="$fixture" TERM=xterm-256color \
     PATH="$data_dir/shims:$fixture/Project Tools:/usr/bin:/bin" \
     WORKSTATION_CALLS="$fixture/calls" "${extra_env[@]}" \
     bash --noprofile --norc -i -c '
-      word_motion() {
-        local key
-        [[ $SHELLOPTS == *emacs* ]] || return 1
-        for key in "\e[1;5D" "\e[1;3D"; do
-          [[ "$(bind -p)" == *"\"$key\": backward-word"* ]] || return 1
-        done
-        for key in "\e[1;5C" "\e[1;3C"; do
-          [[ "$(bind -p)" == *"\"$key\": forward-word"* ]] || return 1
-        done
-      }
       source "$HOME/.config/shell/env.sh"
       alias gco="git checkout" gcm="git commit"
       source "$HOME/BASHRC" || exit 4
       declare -F gco gcm >/dev/null || exit 5
-      word_motion || exit 3
       source "$HOME/BASHRC"
-      word_motion || exit 3
       [[ ":$PATH:" == *":$HOME/Project Tools:"* ]] || exit 1
       [[ ":$PATH:" != *":$1/shims:"* ]] || exit 2
       for hook in "${PROMPT_COMMAND[@]}"; do eval "$hook"; done

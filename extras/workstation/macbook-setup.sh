@@ -681,13 +681,6 @@ _MACOS_BASH_LOADED=1
 # Register Bash completions before initializing the editor.
 [[ ! -r "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh" ]] || source "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh"
 
-set -o emacs
-bind '"\e[1;5D": backward-word'
-bind '"\e[1;5C": forward-word'
-bind '"\e[1;3D": backward-word'
-bind '"\e[1;3C": forward-word'
-bind '"\e[A": previous-history'
-bind '"\e[B": next-history'
 shopt -s autocd histappend checkwinsize cmdhist lithist histverify
 HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/bash/history"
 HISTSIZE=10000
