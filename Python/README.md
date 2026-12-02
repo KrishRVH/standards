@@ -122,5 +122,4 @@ settings turn "loosening requires human countersign" from an instruction into
 a gate.
 
 The aggregate `mise run fmt`, `mise run lint`, `mise run test`, and
-`mise run standards:check` commands also dispatch to these Python tasks when
-`pyproject.toml` is present.
+`mise run standards:check` commands also dispatch to these Python tasks.

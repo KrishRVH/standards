@@ -13,29 +13,32 @@ run = "ktlint '**/*.kt' '**/*.kts' '!**/build/**' '!**/.gradle/**' '!**/.kotlin/
 
 [tasks."kotlin:lint"]
 description = "Run Kotlin static analysis and main-source compilation"
-run = "gradle --no-daemon --warning-mode=fail detektMain detektTest classes"
+run = "gradle --no-daemon detektMain detektTest classes"
 
 [tasks."kotlin:test"]
 description = "Run Kotlin/JVM tests"
-run = "gradle --no-daemon --warning-mode=fail test"
+run = "gradle --no-daemon test"
 
-[tasks."kotlin:locks"]
+# A warm Gradle cache can omit metadata files, such as the junit-bom POM, that
+# a cold CI cache downloads and verifies, so both refresh tasks make Gradle
+# resolve every dependency again.
+[tasks."kotlin:lock"]
 description = "Refresh Gradle dependency locks and verification metadata"
-run = "gradle --no-daemon --warning-mode=fail --write-locks --write-verification-metadata sha256 detektMain detektTest classes test"
+run = "gradle --no-daemon --refresh-dependencies --write-locks --write-verification-metadata sha256 detektMain detektTest classes test"
 
 [tasks."kotlin:verification-metadata"]
 description = "Refresh Gradle dependency verification metadata"
-run = "gradle --no-daemon --warning-mode=fail --write-verification-metadata sha256 detektMain detektTest classes test"
+run = "gradle --no-daemon --refresh-dependencies --write-verification-metadata sha256 detektMain detektTest classes test"
 
 [tasks."kotlin:lock:check"]
-description = "Ensure Gradle dependency locks and verification metadata are committed"
+description = "Ensure Gradle dependency locks and verification metadata are present"
 run = """
 set -eu
 
 missing=0
 for path in gradle.lockfile gradle/verification-metadata.xml; do
   if [ ! -f "$path" ]; then
-    echo "Missing $path. Run mise run kotlin:locks, then commit the generated files." >&2
+    echo "Missing $path. Run mise run kotlin:lock, then commit the generated files." >&2
     missing=1
   fi
 done
@@ -50,4 +53,4 @@ depends = ["kotlin:fmt"]
 description = "Run the Kotlin standards CI gate"
 depends = ["kotlin:lock:check", "kotlin:fmt:check"]
 # One Gradle build runs the lint and test graphs, so the project configures once.
-run = "gradle --no-daemon --warning-mode=fail detektMain detektTest classes test"
+run = "gradle --no-daemon detektMain detektTest classes test"

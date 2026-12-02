@@ -7,8 +7,8 @@ Package Manager project. Merge `AGENTS.md` into the copied shared agent guide an
 The manifest maps targets to the catalog's `src/` and `tests/` layout. Adapt
 those paths and the formatter task arguments together if the project uses
 SwiftPM's `Sources/` and `Tests/` defaults or additional Swift directories.
-The catalog's implementation and tests live in `testers/swift/`; copy your
-project's own source and tests alongside the manifest.
+The template ships no sources: the catalog's implementation and tests live in
+`testers/swift/`, and the adopting project supplies its own beside the manifest.
 Merge the operational sections below into the project's README so the agent
 guide's README pointer reaches the adopted guidance.
 
@@ -139,10 +139,10 @@ toolchain pin does not pin Xcode or an Apple SDK.
 An Xcode app needs project-specific `xcodebuild` tasks with an explicit shared
 scheme, SDK, and test destination. Keep Swift 6 mode, warnings-as-errors, and
 concurrency settings aligned across app and package targets. Put those tasks
-in the project's mandatory gate and select a matching Xcode runner; the generic
-`Package.swift` dispatcher does not discover `.xcodeproj` or `.xcworkspace`
-apps. Keep SwiftUI and `@MainActor` state at the UI boundary and portable domain
-logic in independently testable modules.
+in the project's mandatory gate and select a matching Xcode runner; the Swift
+fragment's tasks drive a SwiftPM package and do not build `.xcodeproj` or
+`.xcworkspace` apps. Keep SwiftUI and `@MainActor` state at the UI boundary
+and portable domain logic in independently testable modules.
 
 ## CI and review
 

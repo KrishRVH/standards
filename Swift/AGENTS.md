@@ -3,7 +3,8 @@
 ## Workflow
 
 - Use the `swift:*` mise tasks. Run `swift:standards` for formatting and
-  dependency resolution, then `swift:standards:check` before handoff.
+  dependency resolution. Before handoff, run the project's aggregate
+  `mise run standards:check`, which includes `swift:standards:check`.
 - Keep every first-party target in Swift 6 mode with `strictSettings` from
   `Package.swift`, including test targets; `swift:policy` rejects a target
   without them. Read `README.md` when changing the toolchain, target layout,

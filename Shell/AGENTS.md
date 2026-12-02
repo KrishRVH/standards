@@ -9,8 +9,9 @@ discovery, dialect handling, or the runner.
 
 Use `mise run shell:...` for development. `shell:standards` formats;
 `shell:lint` checks static analysis, syntax, and shebangs; `shell:test` runs
-Bats. Before handoff, run `mise run shell:standards:check` and report skipped
-checks. zsh receives syntax checking only, so test its behavior explicitly.
+Bats. Before handoff, run the project's aggregate `mise run standards:check`,
+which includes `shell:standards:check`, and report skipped checks. zsh receives
+syntax checking only, so test its behavior explicitly.
 
 ## Script contracts
 

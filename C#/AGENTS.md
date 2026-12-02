@@ -2,8 +2,9 @@
 
 ## Workflow
 
-- Use the `csharp:*` mise tasks. Run `csharp:standards` for formatting and
-  `csharp:standards:check` before handoff.
+- Use the `csharp:*` mise tasks. Run `csharp:standards` for formatting. Before
+  handoff, run the project's aggregate `mise run standards:check`, which
+  includes `csharp:standards:check`.
 - Keep package versions in `Directory.Packages.props` and commit project lock
   files. Do not add project-local versions or warning overrides.
 - Keep the SDK on the current long-term-support .NET release at its newest SDK

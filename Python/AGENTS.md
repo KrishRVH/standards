@@ -11,9 +11,10 @@ Use `mise run py:...` for development. Run `py:lint` and `py:test` for source
 changes; `py:standards` applies Ruff fixes and formatting. Keep `uv.lock`
 committed and refresh it through `py:lock` after dependency changes.
 
-Run `mise run py:standards:check` before handoff. `py:deep` adds optional
-dependency-sensitive analyzers; `py:standards:check:deep` runs both lanes.
-Report skipped checks and their reasons. Fix diagnostics at their cause.
+Before handoff, run the project's aggregate `mise run standards:check`, which
+includes `py:standards:check`. `py:deep` adds optional dependency-sensitive
+analyzers; `py:standards:check:deep` runs both lanes. Report skipped checks and
+their reasons. Fix diagnostics at their cause.
 
 ## State and boundaries
 

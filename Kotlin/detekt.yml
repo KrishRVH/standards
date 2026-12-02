@@ -1,12 +1,9 @@
 config:
-  validation: true
   warningsAsErrors: true
 
 complexity:
   CyclomaticComplexMethod:
     allowedComplexity: 10
-  LongMethod:
-    allowedLines: 60
   LongParameterList:
     allowedConstructorParameters: 8
     allowedFunctionParameters: 6
@@ -19,12 +16,6 @@ complexity:
     allowedFunctionsPerInterface: 12
     allowedFunctionsPerObject: 12
 
-naming:
-  FunctionNaming:
-    functionPattern: "[a-z][a-zA-Z0-9]*"
-  TopLevelPropertyNaming:
-    constantPattern: "[A-Z][_A-Z0-9]*"
-
 style:
   # Named constants for every status code, timeout, and size add ceremony
   # without catching defects.
@@ -34,5 +25,3 @@ style:
     maxLineLength: 100
   ReturnCount:
     max: 3
-  ThrowsCount:
-    max: 2

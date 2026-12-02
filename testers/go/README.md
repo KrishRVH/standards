@@ -24,7 +24,7 @@ mise run go:standards:check
 `go vet` analyzers and the restricted-dialect analyzer below, then runs
 `golangci-lint` and `govulncheck`. `go:cover` runs the suite once with the race
 detector and coverage; the gate uses it instead of separate plain and race
-runs. Benchmarks stay a named task because they are not part of the CI gate.
+runs. `go:bench` runs benchmarks outside the CI gate.
 `go:cover` emits a coverage report by default; set `GO_COVER_MIN` when a project
 wants a hard local threshold expressed as a decimal from 0 to 100.
 

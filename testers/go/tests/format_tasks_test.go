@@ -41,7 +41,7 @@ func TestFormattingPreservesGeneratedAndVendoredFiles(t *testing.T) {
 	runTask(t, project, "go:fmt:check", true)
 
 	for name, expected := range files {
-		actual, readErr := os.ReadFile(filepath.Join(project, name)) // #nosec G304 -- Names come from the fixed fixture map under t.TempDir.
+		actual, readErr := os.ReadFile(filepath.Join(project, name)) //nolint:gosec // G304: names come from the fixed fixture map under t.TempDir.
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
@@ -56,14 +56,14 @@ func writeFile(t *testing.T, name, contents string) {
 	if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(name, []byte(contents), 0o600); err != nil { // #nosec G703 -- Callers supply only fixed fixture paths under t.TempDir.
+	if err := os.WriteFile(name, []byte(contents), 0o600); err != nil { //nolint:gosec // G703: callers supply only fixed fixture paths under t.TempDir.
 		t.Fatal(err)
 	}
 }
 
 func runTask(t *testing.T, project, task string, wantSuccess bool) {
 	t.Helper()
-	command := exec.CommandContext(t.Context(), "mise", "-C", project, "run", task) // #nosec G204 -- Fixed test cases select known tasks without a shell.
+	command := exec.CommandContext(t.Context(), "mise", "-C", project, "run", task) //nolint:gosec // G204: fixed test cases select known tasks without a shell.
 	command.Env = append(os.Environ(), "MISE_TRUSTED_CONFIG_PATHS="+project, "MISE_LOCKED=1")
 	output, err := command.CombinedOutput()
 	if (err == nil) != wantSuccess {

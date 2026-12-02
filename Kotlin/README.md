@@ -1,7 +1,7 @@
 # Kotlin Standards
 
 Copy these files into a Kotlin/JVM library project that uses Gradle Kotlin DSL,
-and use it with the shared mise template:
+and use them with the shared mise template:
 
 ```text
 .config/mise/config.toml
@@ -29,18 +29,14 @@ Generate and commit `gradle.lockfile` and
 fails until they exist:
 
 ```sh
-mise run kotlin:locks
+mise run kotlin:lock
 ```
 
-`kotlin:locks` refreshes both files. Use `kotlin:verification-metadata` only
+`kotlin:lock` refreshes both files. Use `kotlin:verification-metadata` only
 when verification metadata needs to be regenerated without rewriting locks.
-Run either task with an empty Gradle user home, such as
-`GRADLE_USER_HOME="$(mktemp -d)" mise run kotlin:locks`. A warm cache can omit
-metadata files, such as the `junit-bom` POM, that a cold CI cache downloads and
-verifies.
 
 Gradle's generated `gradle.lockfile` header may mention `./gradlew`; in this
-template, regenerate it through `mise run kotlin:locks`.
+template, regenerate it through `mise run kotlin:lock`.
 
 The standards workflow is:
 

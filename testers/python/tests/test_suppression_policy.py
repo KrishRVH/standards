@@ -13,7 +13,7 @@ RUFF_CONFIG = PROJECT_ROOT / "pyproject.toml"
 
 
 def run_policy(path: Path) -> subprocess.CompletedProcess[str]:
-    """Run the policy exactly as the mise task does for one fixture."""
+    """Run the policy on one fixture path in the task's isolated interpreter."""
     return subprocess.run(  # noqa: S603 -- the executable and arguments are test-owned constants
         [sys.executable, "-I", str(POLICY), str(path)],
         check=False,

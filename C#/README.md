@@ -2,7 +2,7 @@
 
 Copy `.editorconfig`, `Directory.Build.props`, `Directory.Packages.props`,
 `global.json`, `BannedSymbols.txt`, `stryker-config.json`, `scripts/`, and
-`.github/` into a .NET repository, and use it with the shared mise template:
+`.github/` into a .NET repository, and use them with the shared mise template:
 
 ```text
 .config/mise/config.toml
@@ -99,7 +99,6 @@ local `main` and passes the full merge-base commit ID (SHA-1 or SHA-256) to
 Stryker. Because Stryker tests branch and tag names before its SHA lookup, the
 task fails closed if any local Git ref name contains that SHA. It also rejects
 untracked files with `git add -N` guidance because Git diff cannot review them.
-Fetch full history before using it in a shallow clone.
 
 `.github/CODEOWNERS` deliberately assigns every path to the placeholder owner
 because source files can carry mutation classifications and analyzer

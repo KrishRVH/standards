@@ -3,7 +3,8 @@
 ## Workflow
 
 - Use the `go:*` mise tasks. Run `go:standards` for formatting and module
-  tidiness, then `go:standards:check` before handoff.
+  tidiness. Before handoff, run the project's aggregate
+  `mise run standards:check`, which includes `go:standards:check`.
 - Keep the module language version, toolchain, and tool pins aligned. After
   changing dependencies, run `go:mod:tidy` and commit `go.mod` and `go.sum`.
 - Read `.golangci.yml` for enforced diagnostics and `README.md` for the

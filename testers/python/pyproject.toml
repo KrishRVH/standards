@@ -170,8 +170,8 @@ skip_covered = true
 
 [tool.mutmut]
 source_paths = ["src/"]
-# Boundary tests invoke the copied policy scripts and inspect task contracts
-# from inside mutmut's isolated working tree.
+# Tests that run scripts/ or read the mise task fragment do so from mutmut's
+# isolated working tree, so copy both into it.
 also_copy = [".config/", "scripts/"]
 pytest_add_cli_args_test_selection = ["tests/"]
 # Per-mutant coverage instrumentation is waste; the coverage gate runs once
