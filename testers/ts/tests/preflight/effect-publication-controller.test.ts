@@ -297,6 +297,32 @@ test('Strict Mode retain-release-remount reuses and does not prematurely dispose
   expect(disposed).toEqual([firstMount.value]);
 });
 
+test('a lease released after shutdown does not count against the next runtime', async () => {
+  const disposed: number[] = [];
+  let created = 0;
+  const owner = makeRuntimeLeaseOwner(
+    () => {
+      created += 1;
+      return created;
+    },
+    (runtime) => {
+      disposed.push(runtime);
+      return Promise.resolve();
+    },
+    () => {
+      throw new Error('Runtime disposal unexpectedly failed.');
+    },
+  );
+
+  const heldThroughShutdown = owner.retain();
+  await owner.shutdown();
+  heldThroughShutdown.release();
+  owner.retain().release();
+  await settled();
+
+  expect(disposed).toEqual([1, 2]);
+});
+
 test('application shutdown waits for asynchronous runtime disposal and observes safe failure', async () => {
   const allowDisposal = Promise.withResolvers<undefined>();
   let disposalCompleted = false;

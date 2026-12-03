@@ -1,4 +1,4 @@
-export interface RuntimeLease<A> {
+interface RuntimeLease<A> {
   readonly value: A;
   readonly release: () => void;
 }
@@ -15,7 +15,6 @@ export const makeRuntimeLeaseOwner = <A>(
 ): RuntimeLeaseOwner<A> => {
   let active: { readonly value: A } | undefined;
   let disposal = Promise.resolve();
-  let generation = 0;
   let retainCount = 0;
 
   const beginDisposal = (retained: { readonly value: A }): void => {
@@ -32,22 +31,20 @@ export const makeRuntimeLeaseOwner = <A>(
       const retained = active;
       const { value } = retained;
       retainCount += 1;
-      generation += 1;
       let released = false;
 
       return {
         value,
         release: () => {
-          if (released) {
+          // A lease that outlives shutdown no longer counts toward any runtime.
+          if (released || active !== retained) {
             return;
           }
           released = true;
           retainCount -= 1;
-          generation += 1;
-          const releaseGeneration = generation;
 
           queueMicrotask(() => {
-            if (retainCount === 0 && generation === releaseGeneration && active === retained) {
+            if (retainCount === 0 && active === retained) {
               active = undefined;
               beginDisposal(retained);
             }
@@ -56,7 +53,6 @@ export const makeRuntimeLeaseOwner = <A>(
       };
     },
     shutdown: async () => {
-      generation += 1;
       retainCount = 0;
       const retained = active;
       active = undefined;
