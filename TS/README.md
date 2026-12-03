@@ -42,8 +42,8 @@ semantic suites, and locks together, so the profile lands on the new major
 with the same closed feedback loop. Evidence comes from Effect 4 alone: v3
 APIs, examples, and documentation describe a different runtime.
 
-The profile pins TypeScript 6.0.3. `typescript-eslint` 8.74 accepts only
-TypeScript below 6.1. The Stryker Bun runner 1.7 requires TypeScript below 7.
+The TypeScript pin follows its consumers: `typescript-eslint` and the Stryker
+Bun runner each cap the compiler version they accept, and
 `@effect/language-service` targets TypeScript 6. TypeScript 7 needs the
 separate `@effect/tsgo` language service. Upgrade the compiler when those
 consumers support it and the full gate passes.

@@ -376,7 +376,7 @@ or repository-host branch protection.
 - **Exception:** Narrow non-Effect bootstrap/tooling adapter with no observable
   secret copy.
 - **Enforcement:** TS partial; LS blocking for Effect environment access;
-  Lint partial; Neg diagnostic fixture; Unit redaction (catalog); Sem captured
+  Lint —; Neg diagnostic fixture; Unit redaction (catalog); Sem captured
   diagnostics (catalog); Int —; CI secret scan; Manual provider adapter review.
 - **Version:** Effect Config/Redacted and the language service.
 
