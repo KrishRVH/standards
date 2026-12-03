@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { execPath } from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 
@@ -7,30 +7,11 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const compiler = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
 const project = fileURLToPath(new URL('../type-tests/tsconfig.json', import.meta.url));
 
-const result = await new Promise((resolve, reject) => {
-  const child = spawn(execPath, [compiler, '-p', project, '--pretty', 'false'], {
-    cwd: root,
-  });
-  let stderr = '';
-  let stdout = '';
-
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk) => {
-    stderr += chunk;
-  });
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk) => {
-    stdout += chunk;
-  });
-  child.once('error', reject);
-  child.once('close', (code) => {
-    resolve({ code, stderr, stdout });
-  });
-});
+const result = spawnSync(execPath, [compiler, '-p', project, '--pretty', 'false'], { cwd: root, encoding: 'utf8' });
 
 const output = `${result.stdout}${result.stderr}`;
 
-assert.notEqual(result.code, 0, 'The negative type fixtures unexpectedly compiled.');
+assert.notEqual(result.status, 0, 'The negative type fixtures unexpectedly compiled.');
 
 const diagnostics = Array.from(
   output.matchAll(/^(type-tests\/[^\n(]+)\((\d+),(\d+)\): error TS(\d+):/gm),

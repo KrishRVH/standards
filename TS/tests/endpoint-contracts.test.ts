@@ -103,7 +103,7 @@ test('public failures preserve caller actions without exposing internal detail',
     message: 'The endpoint request is invalid.',
     retryDisposition: 'never',
   });
-  expect(projectCheckFailure(new WorkflowDeadlineExceeded({ operation: 'endpoint-check' }))).toStrictEqual({
+  expect(projectCheckFailure(new WorkflowDeadlineExceeded())).toStrictEqual({
     code: 'deadline_exceeded',
     message: 'The endpoint check exceeded its total deadline.',
     retryDisposition: 'caller-may-retry',

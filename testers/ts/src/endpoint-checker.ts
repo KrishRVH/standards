@@ -159,7 +159,7 @@ export const checkEndpoints = Effect.fn('project-name/endpoint-checker.check')(f
     Effect.flatMap((request) => Effect.forEach(request.endpoints, checkTarget, { concurrency: policy.concurrency })),
     Effect.timeoutOrElse({
       duration: policy.totalDeadline,
-      orElse: () => Effect.fail(new WorkflowDeadlineExceeded({ operation: 'endpoint-check' })),
+      orElse: () => Effect.fail(new WorkflowDeadlineExceeded()),
     }),
   );
 });

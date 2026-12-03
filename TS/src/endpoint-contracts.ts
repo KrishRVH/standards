@@ -104,9 +104,7 @@ export class ProbeTransportError extends Data.TaggedError('ProbeTransportError')
 
 export class AttemptTimedOut extends Data.TaggedError('AttemptTimedOut') {}
 
-export class WorkflowDeadlineExceeded extends Data.TaggedError('WorkflowDeadlineExceeded')<{
-  readonly operation: 'endpoint-check';
-}> {}
+export class WorkflowDeadlineExceeded extends Data.TaggedError('WorkflowDeadlineExceeded') {}
 
 export class InvalidCheckPolicy extends Data.TaggedError('InvalidCheckPolicy')<{
   readonly reason: string;

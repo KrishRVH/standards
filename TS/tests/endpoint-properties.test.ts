@@ -1,8 +1,6 @@
 /**
  * Property tests for the policy trust boundary: origins normalize safely and
- * durations decode exactly. A property that finds a counterexample gets
- * pinned as a deterministic example test; random search finds the case, the
- * suite keeps it.
+ * durations decode exactly.
  */
 import { expect, test } from 'bun:test';
 import { Cause, Duration, Effect, Exit, Option } from 'effect';

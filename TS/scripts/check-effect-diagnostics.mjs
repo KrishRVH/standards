@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
-import { isAbsolute, relative, sep } from 'node:path';
+import { relative, sep } from 'node:path';
 import { execPath, stdout as standardOutput } from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 
@@ -9,34 +9,14 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = fileURLToPath(new URL('../node_modules/@effect/language-service/cli.js', import.meta.url));
 const project = fileURLToPath(new URL('../effect-diagnostics/tsconfig.json', import.meta.url));
 
-const runDiagnostics = () =>
-  new Promise((resolve, reject) => {
-    const child = spawn(
-      execPath,
-      [cli, 'diagnostics', '--project', project, '--format', 'json', '--severity', 'error'],
-      { cwd: root },
-    );
-    let stderr = '';
-    let stdout = '';
-
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.once('error', reject);
-    child.once('close', (code) => {
-      resolve({ code, stderr, stdout });
-    });
-  });
-
-const result = await runDiagnostics();
+const result = spawnSync(
+  execPath,
+  [cli, 'diagnostics', '--project', project, '--format', 'json', '--severity', 'error'],
+  { cwd: root, encoding: 'utf8' },
+);
 
 assert.notEqual(
-  result.code,
+  result.status,
   0,
   `Expected configured Effect diagnostics to fail, but the CLI exited successfully.\n${result.stderr}${result.stdout}`,
 );
@@ -50,15 +30,12 @@ const compareLocations = (left, right) =>
   left.name.localeCompare(right.name);
 
 const actual = report.diagnostics
-  .map((diagnostic) => {
-    const file = isAbsolute(diagnostic.file) ? relative(root, diagnostic.file) : diagnostic.file;
-    return {
-      column: diagnostic.column,
-      file: file.split(sep).join('/'),
-      line: diagnostic.line,
-      name: diagnostic.name,
-    };
-  })
+  .map((diagnostic) => ({
+    column: diagnostic.column,
+    file: relative(root, diagnostic.file).split(sep).join('/'),
+    line: diagnostic.line,
+    name: diagnostic.name,
+  }))
   .sort(compareLocations);
 
 const expected = [

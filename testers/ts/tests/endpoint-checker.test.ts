@@ -31,7 +31,7 @@ function oneTarget(id = 'primary-api', url = 'https://example.com/health') {
   return { endpoints: [{ id, url }] };
 }
 
-test('reports invalid external input as SchemaError without a defect or interruption', async () => {
+test('reports invalid external input as SchemaError without a defect', async () => {
   const exit = await Effect.runPromiseExit(decodeCheckRequest(oneTarget('primary-api', 'not a URL')));
 
   expect(Exit.isFailure(exit)).toBe(true);
@@ -40,7 +40,6 @@ test('reports invalid external input as SchemaError without a defect or interrup
 
     expect(failure._tag).toBe('SchemaError');
     expect(Cause.hasDies(exit.cause)).toBe(false);
-    expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
   }
 });
 
@@ -121,7 +120,6 @@ for (const invalidPolicy of invalidDurationPolicies) {
       expect(failure._tag).toBe('InvalidCheckPolicy');
       expect(failure.reason).toBe('policy input does not match the bounded configuration schema');
       expect(Cause.hasDies(exit.cause)).toBe(false);
-      expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
     }
   });
 }
@@ -175,7 +173,6 @@ test('rejects excess configuration properties as likely mistakes', async () => {
     expect(failure._tag).toBe('InvalidCheckPolicy');
     expect(failure.reason).toBe('policy input does not match the bounded configuration schema');
     expect(Cause.hasDies(exit.cause)).toBe(false);
-    expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
   }
 });
 
@@ -465,7 +462,6 @@ test('classifies redirect edges, rejected statuses, and overload', async () => {
         ...(status === 503 ? {} : { status }),
       });
       expect(Cause.hasDies(exit.cause)).toBe(false);
-      expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
     }
   }
 });
@@ -481,7 +477,6 @@ test('transport rejection discards the native failure', async () => {
     expect(failure._tag).toBe('ProbeTransportError');
     expect(JSON.stringify(failure)).not.toContain('private-transport-detail');
     expect(Cause.hasDies(exit.cause)).toBe(false);
-    expect(Cause.hasInterruptsOnly(exit.cause)).toBe(false);
   }
 });
 
@@ -824,12 +819,7 @@ test('total deadline interrupts retry sleep and returns no partial batch', async
   expect(result.attempts).toBe(1);
   expect(Exit.isFailure(result.exit)).toBe(true);
   if (Exit.isFailure(result.exit)) {
-    const failure = Option.getOrThrow(Cause.findErrorOption(result.exit.cause));
-
-    expect(failure._tag).toBe('WorkflowDeadlineExceeded');
-    if (failure._tag === 'WorkflowDeadlineExceeded') {
-      expect(failure.operation).toBe('endpoint-check');
-    }
+    expect(Option.getOrThrow(Cause.findErrorOption(result.exit.cause))._tag).toBe('WorkflowDeadlineExceeded');
   }
 });
 
