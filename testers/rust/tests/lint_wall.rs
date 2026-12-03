@@ -693,6 +693,35 @@ fn rejects_lint_lowering_gate_arguments() {
 }
 
 #[test]
+fn rejects_a_lint_task_the_proof_cannot_replay() {
+    let gate = "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings";
+    for (task, reason) in [
+        (
+            format!("run = \"{gate}\"\ndepends = [\"rust:fmt\"]"),
+            "must set only description and run",
+        ),
+        (
+            format!("run = \"{gate} | tee lint.log\""),
+            "must stay one plain command line",
+        ),
+        (
+            format!("run = \"{}\"", gate.replacen("clippy", "check", 1)),
+            "must run cargo clippy",
+        ),
+        (
+            format!("run = \"{}\"", gate.replacen(" --all-features", "", 1)),
+            "must pass Cargo exactly",
+        ),
+    ] {
+        let tasks: Table = format!("[tasks.\"rust:lint\"]\n{task}\n")
+            .parse()
+            .expect("valid TOML");
+        let error = lint_command(&tasks).expect_err(reason);
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn rust_policy_runs_the_lint_wall_proof() {
     let tasks = rust_tasks(&project_root()).unwrap_or_else(|error| panic!("{error}"));
     let policy = task_run(&tasks, "rust:policy").unwrap_or_else(|error| panic!("{error}"));

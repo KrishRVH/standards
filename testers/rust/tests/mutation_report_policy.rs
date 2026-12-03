@@ -262,26 +262,85 @@ fn rejects_malformed_trailing_and_duplicate_json() {
     fs::write(duplicate.path().join("outcomes.json"), document)
         .expect("write duplicate-field report");
     assert!(verify_report(ReportMode::Full, duplicate.path()).is_err());
+}
 
-    let blank_end_time = TestReport::new(
-        "blank-end-time",
-        Counts {
-            caught: 1,
-            ..Counts::default()
-        },
-    )
-    .expect("create blank-end-time report");
-    let document = blank_end_time
-        .document()
-        .expect("read blank-end-time report")
-        .replacen(
-            "\"end_time\": \"2026-08-20T00:00:01Z\"",
-            "\"end_time\": \"   \"",
-            1,
-        );
-    fs::write(blank_end_time.path().join("outcomes.json"), document)
-        .expect("write blank-end-time report");
-    assert!(verify_report(ReportMode::Full, blank_end_time.path()).is_err());
+#[test]
+fn rejects_each_report_fault_for_its_own_reason() {
+    let required_times = "start_time and end_time are required";
+    for (label, pointer, value, reason) in [
+        (
+            "version",
+            "/cargo_mutants_version",
+            json!("0.0.0"),
+            "report version must be",
+        ),
+        (
+            "blank-start-time",
+            "/start_time",
+            json!("   "),
+            required_times,
+        ),
+        ("blank-end-time", "/end_time", json!("   "), required_times),
+        ("missing-end-time", "/end_time", Value::Null, required_times),
+        (
+            "unclassified-success",
+            "/success",
+            json!(1),
+            "unclassified successful mutants",
+        ),
+        (
+            "total",
+            "/total_mutants",
+            json!(2),
+            "do not equal total_mutants",
+        ),
+        (
+            "summary",
+            "/outcomes/1/summary",
+            json!("MissedMutant"),
+            "does not match its outcome records",
+        ),
+        (
+            "failed-baseline",
+            "/outcomes/0/summary",
+            json!("Failure"),
+            "baseline did not succeed",
+        ),
+        (
+            "second-baseline",
+            "/outcomes/1",
+            json!({ "scenario": "Baseline", "summary": "Success" }),
+            "exactly one successful baseline",
+        ),
+        (
+            "unknown-scenario",
+            "/outcomes/1/scenario",
+            json!("Other"),
+            "unknown scenario",
+        ),
+        (
+            "unknown-summary",
+            "/outcomes/1/summary",
+            json!("Mystery"),
+            "unknown summary",
+        ),
+    ] {
+        let report = TestReport::new(
+            label,
+            Counts {
+                caught: 1,
+                ..Counts::default()
+            },
+        )
+        .expect("create report");
+        let mut document: Value =
+            serde_json::from_str(&report.document().expect("read report")).expect("parse report");
+        *document.pointer_mut(pointer).expect(pointer) = value;
+        fs::write(report.path().join("outcomes.json"), document.to_string())
+            .expect("write faulted report");
+        let error = verify_report(ReportMode::Full, report.path()).expect_err(label);
+        assert!(error.contains(reason), "{label}: {error}");
+    }
 }
 
 #[test]
