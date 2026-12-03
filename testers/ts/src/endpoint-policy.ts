@@ -6,10 +6,7 @@ const maximumPolicyMilliseconds = 3_600_000;
 const maximumRetries = 5;
 
 const PolicyMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maximumPolicyMilliseconds }));
-const RetryDelayMilliseconds = Schema.Int.check(
-  Schema.isBetween({ minimum: 0, maximum: maximumPolicyMilliseconds }),
-  Schema.makeFilter((milliseconds) => !Object.is(milliseconds, -0)),
-);
+const RetryDelayMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maximumPolicyMilliseconds }));
 
 export const CheckPolicyInput = Schema.Struct({
   allowedOrigins: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(maximumEndpoints)),

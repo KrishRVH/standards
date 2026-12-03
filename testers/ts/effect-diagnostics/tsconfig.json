@@ -1,9 +1,4 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": {
-    "incremental": false,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false
-  },
   "include": ["fixtures/**/*.ts"]
 }

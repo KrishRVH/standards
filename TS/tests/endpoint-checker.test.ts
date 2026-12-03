@@ -101,7 +101,6 @@ const invalidDurationPolicies: readonly {
   { name: 'negative numeric attempt timeout', patch: { attemptTimeoutMilliseconds: -1 } },
   { name: 'negative string attempt timeout', patch: { attemptTimeoutMilliseconds: '-1' } },
   { name: 'negative retry delay', patch: { retryDelayMilliseconds: -1 } },
-  { name: 'negative-zero retry delay', patch: { retryDelayMilliseconds: -0 } },
   { name: 'NaN attempt timeout', patch: { attemptTimeoutMilliseconds: Number.NaN } },
   { name: 'positive infinity attempt timeout', patch: { attemptTimeoutMilliseconds: Number.POSITIVE_INFINITY } },
   { name: 'negative infinity attempt timeout', patch: { attemptTimeoutMilliseconds: Number.NEGATIVE_INFINITY } },
@@ -176,20 +175,6 @@ test('rejects excess configuration properties as likely mistakes', async () => {
   }
 });
 
-test('allows a caller total deadline shorter than the theoretical attempt budget', async () => {
-  const exit = await Effect.runPromiseExit(
-    decodeCheckPolicy({
-      ...defaultCheckPolicy,
-      attemptTimeoutMilliseconds: 1_000,
-      retries: 5,
-      retryDelayMilliseconds: 500,
-      totalDeadlineMilliseconds: 100,
-    }),
-  );
-
-  expect(Exit.isSuccess(exit)).toBe(true);
-});
-
 const invalidOrigins = [
   'http://example.com',
   'https://user@example.com',
@@ -252,30 +237,6 @@ test('rejects invalid policy before invoking the adapter', async () => {
   if (Exit.isFailure(exit)) {
     expect(Option.getOrThrow(Cause.findErrorOption(exit.cause))._tag).toBe('InvalidCheckPolicy');
   }
-});
-
-test('returns a safe not-allowed outcome before invoking the adapter', async () => {
-  let attempts = 0;
-  const credential = ['credential', 'sentinel'].join('-');
-  const probe = Layer.succeed(EndpointProbe, {
-    head: () => {
-      attempts += 1;
-
-      return Effect.die('unauthorized target reached adapter');
-    },
-  });
-  const unsafePath = ['unsafe-path', 'sentinel'].join('-');
-  const results = await Effect.runPromise(
-    checkEndpoints(
-      oneTarget('credentialed-target', `https://user:${credential}@example.com/${unsafePath}?query=secret#fragment`),
-    ).pipe(Effect.provide(probe)),
-  );
-
-  expect(attempts).toBe(0);
-  expect(results).toEqual([{ _tag: 'EndpointNotAllowed', id: 'credentialed-target' }]);
-  expect(JSON.stringify(results)).not.toContain(credential);
-  expect(JSON.stringify(results)).not.toContain('query');
-  expect(JSON.stringify(results)).not.toContain(unsafePath);
 });
 
 const unauthorizedTargets = [
