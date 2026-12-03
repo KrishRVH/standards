@@ -1,6 +1,8 @@
 import { type Duration, Effect, Schema } from 'effect';
 
-import type { RetryDisposition } from '../../src/endpoint-contracts.js';
+import type { PublicCheckFailure } from '../../src/endpoint-contracts.js';
+
+type RetryDisposition = PublicCheckFailure['retryDisposition'];
 
 const ProfileResponseSchema = Schema.Struct({
   displayName: Schema.String,

@@ -161,9 +161,7 @@ require affected versions. Remove each override when the dependency tree
 resolves a patched version on its own.
 
 `ts:knip` fails on unused declared dependencies, unused files, and unused
-exports from both entry and non-entry modules. It ignores exports used inside
-their own module (`ignoreExportsUsedInFile`), which contract schemas and
-projection types rely on.
+exports from both entry and non-entry modules.
 
 `ts:preflight` runs every non-mutation gate before the mutation sweep.
 `ts:mutants` then audits whether the tests would notice wrong code in Stryker's

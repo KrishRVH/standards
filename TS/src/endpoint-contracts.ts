@@ -3,7 +3,7 @@ import { Data, Effect, Schema } from 'effect';
 export const maximumEndpoints = 16;
 const maximumEndpointIdLength = 64;
 
-export const EndpointId = Schema.String.check(
+const EndpointId = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(maximumEndpointIdLength),
   Schema.isPattern(/^[a-z][a-z0-9-]*$/u),
@@ -23,7 +23,7 @@ const EndpointTargets = Schema.NonEmptyArray(EndpointTargetInput).check(
   }),
 );
 
-export const CheckRequest = Schema.Struct({ endpoints: EndpointTargets });
+const CheckRequest = Schema.Struct({ endpoints: EndpointTargets });
 
 export type EndpointTargetInput = typeof EndpointTargetInput.Type;
 
@@ -39,30 +39,30 @@ const RejectedHttpStatus = Schema.Int.check(
 const SuccessfulHttpStatus = Schema.Int.check(Schema.isBetween({ minimum: 200, maximum: 299 }));
 const RedirectHttpStatus = Schema.Int.check(Schema.isBetween({ minimum: 300, maximum: 399 }));
 
-export const EndpointHealthy = Schema.TaggedStruct('EndpointHealthy', {
+const EndpointHealthy = Schema.TaggedStruct('EndpointHealthy', {
   id: EndpointId,
   status: SuccessfulHttpStatus,
 });
 
-export const EndpointRejectedOutcome = Schema.TaggedStruct('EndpointRejected', {
+const EndpointRejectedOutcome = Schema.TaggedStruct('EndpointRejected', {
   id: EndpointId,
   status: RejectedHttpStatus,
 });
 
-export const EndpointUnavailable = Schema.TaggedStruct('EndpointUnavailable', {
+const EndpointUnavailable = Schema.TaggedStruct('EndpointUnavailable', {
   id: EndpointId,
   reason: Schema.Literals(['service-unavailable', 'transport']),
 });
 
-export const EndpointTimedOut = Schema.TaggedStruct('EndpointTimedOut', {
+const EndpointTimedOut = Schema.TaggedStruct('EndpointTimedOut', {
   id: EndpointId,
 });
 
-export const EndpointNotAllowedOutcome = Schema.TaggedStruct('EndpointNotAllowed', {
+const EndpointNotAllowedOutcome = Schema.TaggedStruct('EndpointNotAllowed', {
   id: EndpointId,
 });
 
-export const EndpointRedirectRejectedOutcome = Schema.TaggedStruct('EndpointRedirectRejected', {
+const EndpointRedirectRejectedOutcome = Schema.TaggedStruct('EndpointRedirectRejected', {
   id: EndpointId,
   status: RedirectHttpStatus,
 });
@@ -119,7 +119,7 @@ export type EndpointProbeFailure =
 export type EndpointLocalFailure = EndpointProbeFailure | EndpointNotAllowed | AttemptTimedOut;
 export type CheckFailure = Schema.SchemaError | WorkflowDeadlineExceeded | InvalidCheckPolicy;
 
-export type RetryDisposition = 'caller-may-retry' | 'never' | 'reconcile-first';
+type RetryDisposition = 'caller-may-retry' | 'never' | 'reconcile-first';
 
 export interface PublicCheckFailure {
   readonly code: 'deadline_exceeded' | 'internal_error' | 'invalid_request';

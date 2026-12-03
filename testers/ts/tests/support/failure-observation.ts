@@ -1,6 +1,6 @@
 import { Cause, Effect, Option } from 'effect';
 
-export type SafeFailureKind =
+type SafeFailureKind =
   | 'authentication-failure'
   | 'internal-defect'
   | 'protocol-failure'

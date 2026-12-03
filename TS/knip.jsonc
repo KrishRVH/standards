@@ -5,7 +5,5 @@
   // Knip infers this package name from Stryker's `testRunner: "bun"`; the
   // actual runner plugin, @hughescr/stryker-bun-runner, is declared and used.
   "ignoreDependencies": ["@stryker-mutator/bun-runner"],
-  // Contract exports (schemas, projection types) are used in-file by design.
-  "ignoreExportsUsedInFile": true,
   "includeEntryExports": true,
 }
