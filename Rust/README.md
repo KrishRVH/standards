@@ -128,10 +128,8 @@ named in an `impl` or `trait` header has no narrower expectation site than the
 block, so wrap it in a newtype whose definition carries the expectation.
 Outside test
 code, it also rejects calls to `assert!`, `assert_eq!`, and `assert_ne!`,
-including calls in `macro_rules!` bodies and imports that rename them. An
-assertion in a `const` or `static` initializer or an inline `const` block runs
-at compile time and passes unless a closure, function, `async` block, or macro
-definition there holds it.
+including calls in `macro_rules!` bodies and imports that rename them;
+`AGENTS.md` states the compile-time exception.
 
 Stable source tokenization cannot reconstruct arbitrary declarative- or
 procedural-macro output, so a macro that synthesizes an `allow`, `warn`, or `expect` from split or
