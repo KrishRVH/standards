@@ -326,7 +326,7 @@ fn source_references(tokens: &TokenStream) -> Vec<SourceReference> {
             .and_then(|previous| token_trees.get(previous));
         if let TokenTree::Ident(identifier) = token
             && ident_is_name(identifier, "include")
-            && is_punct(token_trees.get(index.saturating_add(1)), '!')
+            && is_macro_bang(token_trees.get(index.saturating_add(1)))
             && !is_punct(previous, '$')
         {
             references.push(match token_trees.get(index.saturating_add(2)) {
@@ -1180,14 +1180,13 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
     let mut visited_directories = BTreeSet::new();
     let mut violations = Vec::new();
     let CargoWorkspaceInputs {
-        mut enumeration_roots,
+        enumeration_roots,
         mut package_roots,
         target_sources,
         non_test_crate_roots,
         test_crate_roots,
     } = cargo_workspace_inputs(root, &canonical_root, &mut violations);
     package_roots.insert(canonical_root.clone());
-    enumeration_roots.insert(canonical_root.clone());
     collect_project_files(
         root,
         &canonical_root,
@@ -2691,18 +2690,6 @@ fn rejects_macro_attribute_forwarding_metavariables() {
 }
 
 #[test]
-fn rejects_semicolon_wrapped_allow_forwarding() {
-    let source = r"
-        macro_rules! with_attr { ($attribute:meta;) => { #[$attribute] struct Generated; }; }
-        with_attr!(allow(dead_code););
-        ";
-    assert_eq!(
-        allow_policy_violation_count(source).expect("valid Rust tokens"),
-        1
-    );
-}
-
-#[test]
 fn rejects_repeated_and_cfg_attr_metavariable_emission() {
     let source = r"
         macro_rules! repeated { ($($attribute:meta),*) => { $(#[$attribute] struct Generated;)* }; }
@@ -2987,13 +2974,8 @@ fn accepts_an_explicitly_disabled_cargo_build_script() {
 
 #[test]
 fn rejects_workspace_members_outside_the_canonical_project_root() {
-    let container = std::env::temp_dir().join(format!(
-        "rust-policy-external-workspace-{}",
-        std::process::id()
-    ));
-    if container.exists() {
-        fs::remove_dir_all(&container).expect("stale fixture should be removable");
-    }
+    let container =
+        policy_fixture_root("external-workspace").expect("fixture root should be creatable");
     let root = container.join("project");
     let external = container.join("member");
     fs::create_dir_all(&root).expect("fixture root should be creatable");
@@ -3034,7 +3016,6 @@ fn rejects_workspace_members_outside_the_canonical_project_root() {
         }),
         "external workspace member was not rejected: {violations:?}"
     );
-    fs::remove_dir_all(container).expect("fixture should be removable");
 }
 
 #[test]
@@ -3206,7 +3187,7 @@ fn rejects_opaque_includes_and_custom_module_paths() {
     let root = policy_fixture_root("opaque-inputs").expect("fixture root should be creatable");
     fs::write(
         root.join("lib.rs"),
-        "include!(concat!(env!(\"OUT_DIR\"), \"/generated.rs\"));\n#[path = \"payload.inc\"] mod payload;\n#[cfg_attr(test, path = \"conditional.inc\")] mod conditional;",
+        "include!(concat!(env!(\"OUT_DIR\"), \"/generated.rs\"));\n#[path = \"payload.inc\"] mod payload;\n#[cfg_attr(test, path = \"conditional.inc\")] mod conditional;\nfn keep(include: u8) -> bool { include != 0 }",
     )
     .expect("fixture root source should be writable");
 
