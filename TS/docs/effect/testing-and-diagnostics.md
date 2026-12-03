@@ -52,7 +52,7 @@ and when a project ports one.
 ## Static and negative contracts
 
 Keep exact-version Effect language-service diagnostics. The normal project runs
-the standalone CLI for configured errors/warnings. A separate expected-
+the standalone CLI, which fails on an error or a warning. A separate expected-
 diagnostic project contains intentionally invalid fixtures and asserts exact
 diagnostic name, file, line, severity, and nonzero CLI exit.
 

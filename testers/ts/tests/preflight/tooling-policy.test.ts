@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -219,7 +219,7 @@ const directiveCases: readonly {
   {
     accepted: false,
     name: 'Effect severity downgrades',
-    source: `// ${effectDirective}-next-line floatingEffect:warning -- a warning does not fail the gate.\n`,
+    source: `// ${effectDirective}-next-line floatingEffect:warning -- a downgrade is not the shared protocol.\n`,
   },
   {
     accepted: false,
@@ -348,6 +348,49 @@ function mutationReport(
     thresholds: { high: 80, low: 60 },
   };
 }
+
+test('the Effect diagnostics gate fails on a warning-level diagnostic', async () => {
+  const probes = [
+    { value: "Effect.fail(new Error('boom'))", warns: true },
+    { value: 'Effect.succeed(1)', warns: false },
+  ];
+
+  await Promise.all(
+    probes.map(async ({ value, warns }) => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-effect-check-'));
+
+      try {
+        // A one-file project under the real configuration, checked by the real script.
+        await copyFile(path.join(projectRoot, 'package.json'), path.join(directory, 'package.json'));
+        await symlink(path.join(projectRoot, 'node_modules'), path.join(directory, 'node_modules'));
+        await writeFile(
+          path.join(directory, 'tsconfig.json'),
+          JSON.stringify({ extends: path.join(projectRoot, 'tsconfig.json'), include: ['probe.ts'] }),
+          'utf8',
+        );
+        await writeFile(
+          path.join(directory, 'probe.ts'),
+          `import { Effect } from 'effect';\n\nexport const probe = ${value};\n`,
+          'utf8',
+        );
+
+        const child = Bun.spawn([process.execPath, 'run', 'effect:check'], {
+          cwd: directory,
+          stderr: 'ignore',
+          stdout: 'pipe',
+        });
+        const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+
+        expect({ code, warned: stdout.includes('globalErrorInEffectFailure') }, `${value}: ${stdout}`).toEqual({
+          code: warns ? 1 : 0,
+          warned: warns,
+        });
+      } finally {
+        await rm(directory, { force: true, recursive: true });
+      }
+    }),
+  );
+});
 
 test('the mutation report gate distinguishes fresh full evidence from compatible incremental reuse', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-report-'));

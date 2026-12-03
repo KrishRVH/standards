@@ -20,9 +20,11 @@ and locations live in `scripts/check-effect-diagnostics.mjs`.
 | **S** (`suggestion`) | Suggestion | Excluded by the severity filter        | Nonblocking   |
 | **Off**              | Disabled   | Disabled                               | No finding    |
 
-The standalone CLI only makes warnings fail with `--strict`; this profile does
-not use `--strict` and configures no warning-level override. Thus blocking
-editor and CI severity agree for every **E** row. **S** rows are deliberately
+The standalone command runs with `--strict`, which makes a warning fail the
+exit code and promotes neither messages nor suggestions. This profile
+configures no warning-level override, so a warning comes only from a rule left
+at its upstream severity: it blocks in CI while the editor shows a warning.
+Editor and CI severity agree for every **E** row. **S** rows are deliberately
 editor-only. “Fix” means the installed rule advertises a quick fix; never apply
 one without reviewing the listed semantic effect and running the boundary test.
 
@@ -73,12 +75,18 @@ profile leaves them unconfigured. `Layer.effect` excludes `Scope` from its
 requirements by construction; a local lint rule blocks a synchronous Schema
 codec called directly in an Effect body under EFF-020.
 
+A rule the profile leaves unconfigured keeps its upstream severity. In 0.87.5
+`duplicatePackage`, `globalErrorInEffectCatch`, `globalErrorInEffectFailure`,
+`outdatedEffectCodegen`, `scopeInLayerEffect`, and
+`unsupportedServiceAccessors` default to `warning`, which `--strict` makes
+blocking.
+
 ## Exact harness facts
 
-The normal editor and CI project must report zero error diagnostics; a rule
-left at an upstream `warning` default prints without failing the gate. The
-isolated invalid project proves 37 error locations and a nonzero standalone
-exit; every fixture file must produce at least one.
+The normal editor and CI project must report zero error and warning
+diagnostics; the catalog's tester proves that a warning alone fails the
+standalone command. The isolated invalid project proves 37 error locations and
+a nonzero standalone exit; every fixture file must produce at least one.
 
 One pinned discrepancy is intentional evidence: 0.87.5 reports the
 `missingEffectError` fixture under the name `missingEffectContext`. The

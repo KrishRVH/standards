@@ -7,7 +7,7 @@
   "scripts": {
     "audit": "bun audit --audit-level=low",
     "directives:check": "bun run scripts/check-directives.mjs",
-    "effect:check": "effect-language-service diagnostics --project tsconfig.json --severity error,warning",
+    "effect:check": "effect-language-service diagnostics --project tsconfig.json --severity error,warning --strict",
     "effect:diagnostics:check": "bun run scripts/check-effect-diagnostics.mjs",
     "effect:overview": "effect-language-service overview --project tsconfig.json",
     "format": "oxfmt --write .",

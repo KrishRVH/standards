@@ -122,9 +122,9 @@ correctness and ownership diagnostics are errors. Shape/style opportunities
 are editor suggestions. Outside-Effect native APIs and native boundary
 adapters remain allowed when their contract is explicit.
 
-The standalone command omits `--strict`; the
-[diagnostic inventory](docs/effect/diagnostic-inventory.md) records the exit
-behavior of each severity. The expected-diagnostic harness proves configured
+The standalone command runs with `--strict`, so a warning fails it like an
+error; the [diagnostic inventory](docs/effect/diagnostic-inventory.md) records
+the exit behavior of each severity. The expected-diagnostic harness proves configured
 blockers fail and catches silently ignored diagnostic-name drift. `outdatedApi`
 is an error, so a removed or renamed v3 API fails the gate by name; the
 migration guide maps it to the v4 form.
