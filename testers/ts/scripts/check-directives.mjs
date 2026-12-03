@@ -1,6 +1,6 @@
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { argv, cwd, exit, stderr } from 'node:process';
+import { cwd, exit, stderr } from 'node:process';
 
 import tseslint from 'typescript-eslint';
 
@@ -61,7 +61,12 @@ function directiveViolation(comment) {
     return undefined;
   }
 
-  if (body.startsWith('@ts-')) {
+  // TypeScript also honors `/// @ts-…` and a block comment whose last line
+  // opens with `@ts-…` after any `/` or `*`.
+  const typeDirective = isLineComment
+    ? body.replace(/^\/\s*/u, '')
+    : comment.slice(comment.lastIndexOf('\n') + 1, -2).replace(/^[\s/*]*/u, '');
+  if (typeDirective.startsWith('@ts-')) {
     return isLineComment && /^@ts-expect-error\s+--\s+\S.*$/u.test(body)
       ? undefined
       : 'use only // @ts-expect-error -- <reason>';
@@ -119,18 +124,9 @@ function violationsFor(source, fileName) {
   return violations;
 }
 
-const arguments_ = argv.slice(2);
-const targets = arguments_.length === 0 ? [cwd()] : arguments_.map((target) => path.resolve(target));
-const files = [];
-
-for (const target of targets) {
-  const stats = await stat(target);
-  files.push(...(stats.isDirectory() ? await sourceFiles(target, target === cwd()) : [target]));
-}
-
 const violations = [];
-for (const file of files.sort()) {
-  violations.push(...violationsFor(await readFile(file, 'utf8'), path.relative(cwd(), file) || file));
+for (const file of (await sourceFiles(cwd(), true)).sort()) {
+  violations.push(...violationsFor(await readFile(file, 'utf8'), path.relative(cwd(), file)));
 }
 
 if (violations.length > 0) {

@@ -144,8 +144,8 @@ const directiveCases: readonly {
   },
   {
     accepted: false,
-    name: 'reasoned block no-restricted-syntax disable',
-    source: '/* eslint-disable no-restricted-syntax -- bypass the state wall. */\n',
+    name: 'reasoned block state-wall disable',
+    source: '/* eslint-disable standards/no-global-mutation -- bypass the state wall. */\n',
   },
   {
     accepted: false,
@@ -156,6 +156,21 @@ const directiveCases: readonly {
     accepted: false,
     name: 'non-expiring TypeScript exceptions',
     source: '// @ts-ignore -- this escape does not expire.\n',
+  },
+  {
+    accepted: false,
+    name: 'triple-slash TypeScript exceptions',
+    source: '/// @ts-expect-error -- a third slash is still a suppression.\n',
+  },
+  {
+    accepted: false,
+    name: 'JSDoc TypeScript exceptions',
+    source: '/** @ts-expect-error -- a block form is still a suppression. */\n',
+  },
+  {
+    accepted: false,
+    name: 'multi-line block TypeScript exceptions',
+    source: '/*\n * TypeScript reads the last line.\n * @ts-ignore */\n',
   },
   ...[
     ['lowercase', 'all'],
@@ -231,7 +246,7 @@ test('the out-of-band directive policy accepts only narrow reasoned exceptions',
       const sourcePath = path.join(directory, `${directiveCase.name.replaceAll(' ', '-')}.tsx`);
       await writeFile(sourcePath, directiveCase.source, 'utf8');
     }
-    const result = await runScript('../../scripts/check-directives.mjs', [directory]);
+    const result = await runScript('../../scripts/check-directives.mjs', [], directory);
     expect(result.code).toBe(1);
 
     for (const directiveCase of directiveCases) {
@@ -255,7 +270,7 @@ test('the directive scanner discovers every JavaScript-like tooling extension', 
       );
     }
 
-    const result = await runScript('../../scripts/check-directives.mjs', [directory]);
+    const result = await runScript('../../scripts/check-directives.mjs', [], directory);
     expect(result.code).toBe(1);
     for (const extension of directiveSourceExtensions) {
       expect(result.stderr).toContain(`reasonless.${extension}`);
@@ -367,7 +382,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
         accepted: false,
         mode: 'full',
         name: 'all-timeout',
-        report: mutationReport([{ status: 'Timeout' }]),
+        report: mutationReport([{ status: 'Timeout', testsCompleted: 1 }]),
       },
       {
         accepted: true,
@@ -401,13 +416,19 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
         accepted: false,
         mode: 'full',
         name: 'not-executed',
-        report: mutationReport([{ status: 'NoCoverage' }]),
+        report: mutationReport([{ status: 'NoCoverage', testsCompleted: 1 }]),
+      },
+      {
+        accepted: false,
+        mode: 'incremental',
+        name: 'incremental-not-executed',
+        report: mutationReport([{ status: 'NoCoverage' }], { force: false }),
       },
       {
         accepted: false,
         mode: 'full',
         name: 'ignored',
-        report: mutationReport([{ status: 'Ignored' }]),
+        report: mutationReport([{ status: 'Ignored', testsCompleted: 1 }]),
       },
       {
         accepted: false,
@@ -566,6 +587,7 @@ test('each mutation lane publishes only a checked report and cleans up only afte
   const accepted = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
   const rejected = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { inPlace: true });
   const cache = JSON.stringify({ ...accepted, config: { ...accepted.config, incrementalFile: 'earlier-run.json' } });
+  // A report names the file Stryker wrote it to; this prefix marks one a lane run wrote.
   const ownReport = '"incrementalFile":".stryker-tmp/report.';
   const outcomes = [
     { cached: true, code: 0, name: 'pass', strykerExit: 0, wrote: accepted },
@@ -601,15 +623,13 @@ test('each mutation lane publishes only a checked report and cleans up only afte
       await writeFile(path.join(directory, 'next-exit'), String(laneCase.strykerExit), 'utf8');
 
       const body = /run = """\n([\s\S]*?)"""/u.exec(taskSection(tasks, laneCase.lane))?.[1] ?? '';
-      const child = Bun.spawn(['sh', '-c', body], { cwd: directory, stderr: 'pipe', stdout: 'pipe' });
-      const [code, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stderr).text(),
-        new Response(child.stdout).text(),
-      ]);
+      const child = Bun.spawn(['sh', '-c', body], { cwd: directory, stderr: 'pipe', stdout: 'ignore' });
+      const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
       const call: unknown = JSON.parse(await Bun.file(path.join(directory, 'stryker-call.json')).text());
-      const runs = (await readdir(path.join(directory, '.stryker-tmp'))).filter((entry) => entry.startsWith('report.'));
-      const keptPath = path.join(directory, '.stryker-tmp', runs[0] ?? '', 'stryker-incremental.json');
+      const keptDirectories = (await readdir(path.join(directory, '.stryker-tmp'))).filter((entry) =>
+        entry.startsWith('report.'),
+      );
+      const keptPath = path.join(directory, '.stryker-tmp', keptDirectories[0] ?? '', 'stryker-incremental.json');
       const kept = (await Bun.file(keptPath).exists()) ? await Bun.file(keptPath).text() : '';
       const published = (await Bun.file(cachePath).exists()) ? await Bun.file(cachePath).text() : '';
 
@@ -619,7 +639,7 @@ test('each mutation lane publishes only a checked report and cleans up only afte
           code,
           keptOwnReport: kept.includes(ownReport),
           publishedOwnReport: published.includes(ownReport),
-          runs: runs.length,
+          keptDirectories: keptDirectories.length,
         },
         `${laneCase.lane} ${laneCase.name}: ${stderr}`,
       ).toEqual({
@@ -627,7 +647,7 @@ test('each mutation lane publishes only a checked report and cleans up only afte
         code: laneCase.code,
         keptOwnReport: laneCase.code !== 0 && laneCase.wrote !== undefined,
         publishedOwnReport: laneCase.wrote === accepted,
-        runs: laneCase.code === 0 ? 0 : 1,
+        keptDirectories: laneCase.code === 0 ? 0 : 1,
       });
     } finally {
       await rm(directory, { force: true, recursive: true });
