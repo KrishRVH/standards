@@ -238,7 +238,9 @@ required jobs, but they do not replace this static and deterministic gate.
 The committed primary workflow is typed Oxlint plus Oxfmt. Oxlint runs its
 type-aware rules on the `oxlint-tsgolint` TypeScript 7 backend, while `tsc`
 stays authoritative for compilation and the Effect language service keeps its
-own diagnostics gate.
+own diagnostics gate. The compiler's `erasableSyntaxOnly` keeps source syntax
+erasable, so the transpiler owns the JavaScript output; a negative type fixture
+proves it rejects an enum, a namespace with values, and a parameter property.
 
 The primary lint config keeps `typescript/no-floating-promises` at
 `ignoreVoid: false`; writing `void runtime.runPromise(...)` is not accepted as
@@ -247,9 +249,8 @@ assertions (`no-unsafe-type-assertion`, `consistent-type-assertions`): a value
 proves conformance with `satisfies`, and a cast is earned only inside a
 validated boundary adapter per EFF-030 and the
 [type discipline guide](docs/effect/type-discipline.md). Project-local rules
-preserve the ESM-only, TypeScript-source-only, default export, and TypeScript
-emit-syntax walls that are part of this profile, plus two walls with a
-defined reach:
+preserve the ESM-only, TypeScript-source-only, and default export walls that
+are part of this profile, plus two walls with a defined reach:
 
 - State: rejects module-scope `let`, a static field that is not `readonly`,
   and assignment, update, or `delete` through a module-scope `const`, class,

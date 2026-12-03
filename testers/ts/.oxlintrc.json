@@ -451,8 +451,7 @@
             "allowAny": false
           }
         ],
-        "standards/no-module-mutable-binding": "error",
-        "standards/no-typescript-emit-syntax": "error"
+        "standards/no-module-mutable-binding": "error"
       }
     },
     {
@@ -531,12 +530,6 @@
     {
       "files": ["**/*.d.ts"],
       "rules": {
-        "standards/no-typescript-emit-syntax": [
-          "error",
-          {
-            "allowNamespaces": true
-          }
-        ],
         "typescript/no-namespace": "off"
       }
     },

@@ -195,6 +195,7 @@ mirror = [
   "tests/preflight/main.test.ts",
   "tests/support/test-clock.ts",
   "tsconfig.json",
+  "type-tests/emit-syntax.ts",
   "type-tests/nonexhaustive-variant.ts",
   "type-tests/protected-route-unprojected.ts",
   "type-tests/tsconfig.json",

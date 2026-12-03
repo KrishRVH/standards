@@ -928,43 +928,6 @@ const noSyncSchemaInEffect = {
   },
 };
 
-const noTypeScriptEmitSyntax = {
-  meta: {
-    type: 'problem',
-    schema: [
-      {
-        type: 'object',
-        properties: { allowNamespaces: { type: 'boolean' } },
-        additionalProperties: false,
-      },
-    ],
-    messages: {
-      enum: 'Do not use TypeScript enums. Use as const objects plus union types.',
-      exportAssignment: 'Do not use export =. Use ES exports.',
-      importEquals: 'Do not use import =. Use standard ES imports.',
-      namespace:
-        'Do not use TypeScript namespaces in application or test code. Put ambient declarations in *.d.ts files and use ES modules for runtime namespacing.',
-      parameterProperty: 'Do not use parameter properties. Declare fields explicitly.',
-    },
-  },
-  create(context) {
-    const allowNamespaces = context.options[0]?.allowNamespaces === true;
-    const report = (node, messageId) => context.report({ node, messageId });
-
-    return {
-      TSEnumDeclaration: (node) => report(node, 'enum'),
-      TSExportAssignment: (node) => report(node, 'exportAssignment'),
-      TSImportEqualsDeclaration: (node) => report(node, 'importEquals'),
-      TSModuleDeclaration(node) {
-        if (!allowNamespaces) {
-          report(node, 'namespace');
-        }
-      },
-      TSParameterProperty: (node) => report(node, 'parameterProperty'),
-    };
-  },
-};
-
 const esmOnly = {
   meta: {
     type: 'problem',
@@ -1021,7 +984,6 @@ const standardsPlugin = {
     'no-module-mutable-binding': noModuleMutableBinding,
     'no-or-die': noOrDie,
     'no-sync-schema-in-effect': noSyncSchemaInEffect,
-    'no-typescript-emit-syntax': noTypeScriptEmitSyntax,
     'typescript-source-only': typeScriptSourceOnly,
   },
 };

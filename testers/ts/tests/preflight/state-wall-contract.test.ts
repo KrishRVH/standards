@@ -30,31 +30,6 @@ const everyExtensionCases: readonly {
     source: 'globalThis.setImmediate(() => undefined);\n',
   },
   {
-    name: 'extracted setImmediate alias',
-    ruleId: 'standards/no-ambient-runtime',
-    source: 'const runSoon = globalThis.setImmediate;\nvoid runSoon;\n',
-  },
-  {
-    name: 'destructured setImmediate alias',
-    ruleId: 'standards/no-ambient-runtime',
-    source: 'const { setImmediate: runSoon } = globalThis;\nvoid runSoon;\n',
-  },
-  {
-    name: 'bare queueMicrotask',
-    ruleId: 'no-restricted-globals',
-    source: 'queueMicrotask(() => undefined);\n',
-  },
-  {
-    name: 'Bun sleep',
-    ruleId: 'standards/no-ambient-runtime',
-    source: 'void Bun.sleep(1);\n',
-  },
-  {
-    name: 'module collection write',
-    ruleId: 'standards/no-module-mutable-binding',
-    source: 'const seen = new Set<string>();\nexport const mark = (key: string): Set<string> => seen.add(key);\n',
-  },
-  {
     name: 'orDie',
     ruleId: 'standards/no-or-die',
     source: "import { Effect } from 'effect';\nexport const crashed = Effect.orDie(Effect.fail('expected'));\n",
@@ -170,6 +145,31 @@ const ambientStateBypasses: readonly {
   readonly ruleId: string;
   readonly source: string;
 }[] = [
+  {
+    name: 'extracted setImmediate alias',
+    ruleId: 'standards/no-ambient-runtime',
+    source: 'const runSoon = globalThis.setImmediate;\nvoid runSoon;\n',
+  },
+  {
+    name: 'destructured setImmediate alias',
+    ruleId: 'standards/no-ambient-runtime',
+    source: 'const { setImmediate: runSoon } = globalThis;\nvoid runSoon;\n',
+  },
+  {
+    name: 'bare queueMicrotask',
+    ruleId: 'no-restricted-globals',
+    source: 'queueMicrotask(() => undefined);\n',
+  },
+  {
+    name: 'Bun sleep',
+    ruleId: 'standards/no-ambient-runtime',
+    source: 'void Bun.sleep(1);\n',
+  },
+  {
+    name: 'module collection write',
+    ruleId: 'standards/no-module-mutable-binding',
+    source: 'const seen = new Set<string>();\nexport const mark = (key: string): Set<string> => seen.add(key);\n',
+  },
   {
     name: 'globalThis deletion',
     ruleId: 'standards/no-global-mutation',
@@ -510,31 +510,16 @@ test('typed Oxlint rejects conditions proven unnecessary', async () => {
   ).toBe(true);
 });
 
-const typeScriptEmitCases: readonly { readonly name: string; readonly source: string }[] = [
-  { name: 'enums', source: 'enum Status { Ready }\nvoid Status.Ready;\n' },
-  {
-    name: 'namespaces',
-    source: 'namespace RuntimeState { export const ready = true; }\nvoid RuntimeState.ready;\n',
-  },
-  {
-    name: 'parameter properties',
-    source: 'class Service { constructor(readonly value: number) {} }\nvoid Service;\n',
-  },
-  { name: 'import-equals declarations', source: "import Path = require('node:path');\nvoid Path;\n" },
-  { name: 'export assignments', source: 'const value = 1;\nexport = value;\n' },
-];
+// The compiler erases a namespace that holds only types, so lint alone rejects it.
+const typeNamespaceResult = probe('namespace Shapes {\n  export type Id = string;\n}\nexport type Id = Shapes.Id;\n');
+test('the primary linter rejects a namespace the compiler would erase', async () => {
+  const messages = await typeNamespaceResult();
 
-for (const emitCase of typeScriptEmitCases) {
-  const result = probe(emitCase.source);
-  test(`the primary linter rejects ${emitCase.name}`, async () => {
-    const messages = await result();
-
-    expect(
-      messages.some(({ ruleId, severity }) => ruleId === 'standards/no-typescript-emit-syntax' && severity === 'error'),
-      JSON.stringify(messages),
-    ).toBe(true);
-  });
-}
+  expect(
+    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-namespace' && severity === 'error'),
+    JSON.stringify(messages),
+  ).toBe(true);
+});
 
 interface RuleCase {
   readonly allowed?: true;

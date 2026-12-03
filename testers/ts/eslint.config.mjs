@@ -119,8 +119,6 @@ export default defineConfig(
       // State belongs to a service, layer, or root model, not to module or global bindings.
       'standards/no-module-mutable-binding': 'error',
       'standards/no-global-mutation': 'error',
-      // Keep source syntax erasable so the transpiler owns JavaScript output.
-      'standards/no-typescript-emit-syntax': 'error',
 
       'array-callback-return': 'error',
       eqeqeq: 'error',
@@ -307,7 +305,6 @@ export default defineConfig(
     files: ['**/*.d.ts'],
     rules: {
       'no-unused-vars': 'off',
-      'standards/no-typescript-emit-syntax': ['error', { allowNamespaces: true }],
     },
   },
 

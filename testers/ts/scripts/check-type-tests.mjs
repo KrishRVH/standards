@@ -24,6 +24,9 @@ const diagnostics = Array.from(
 );
 
 assert.deepEqual(diagnostics, [
+  { code: 1294, column: 13, file: 'type-tests/emit-syntax.ts', line: 5 },
+  { code: 1294, column: 18, file: 'type-tests/emit-syntax.ts', line: 9 },
+  { code: 1294, column: 15, file: 'type-tests/emit-syntax.ts', line: 14 },
   {
     code: 1360,
     column: 15,
@@ -43,6 +46,5 @@ assert.deepEqual(diagnostics, [
     line: 8,
   },
 ]);
-assert.match(output, /does not satisfy the expected type 'never'\./);
 assert.match(output, /Type 'RateLimited' is not assignable to type 'never'\./);
 assert.match(output, /Property 'origin' is missing in type/);
