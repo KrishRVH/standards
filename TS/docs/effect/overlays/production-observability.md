@@ -21,14 +21,10 @@ defect channel with its own access and retention policy.
 
 ## One handling owner
 
-Every failure is propagated, transformed, counted, or observed by the boundary
-that owns handling it. Propagating layers may attach safe structured context but
-do not repeatedly log the same failure. Public projection and telemetry
-projection are separate operations.
-
-Expected domain rejection is not automatically a server error. Interruption is
-ordinary cancellation/shutdown telemetry when useful, not a provider failure.
-An exhausted expected failure and a defect remain distinguishable.
+[Observation ownership](../errors-cause-and-projection.md#observation-ownership)
+applies to telemetry. Public projection and telemetry projection are separate
+operations, and interruption is ordinary cancellation or shutdown telemetry
+when useful, not a provider failure.
 
 Attempt counts and `retry-exhausted` classification must originate from the
 automatic retry owner or from structured metadata produced by that owner. A

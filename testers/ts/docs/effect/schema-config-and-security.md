@@ -58,10 +58,8 @@ refresh is a separate service contract. Config constructors are PascalCase
 from a nested object and provide it explicitly with
 `Effect.provideService(ConfigProvider.ConfigProvider, provider)`.
 
-Represent secrets with `Config.Redacted`/`Redacted`. Reveal a secret with
-`Redacted.value` only inside the smallest provider adapter. Keep it out of
-errors, public Schemas, parse details, logs, metrics, traces, snapshots, and
-object inspection.
+Read a secret with `Config.Redacted`, reveal it with `Redacted.value` where
+EFF-021 allows, and keep it out of public Schemas.
 
 Direct environment access belongs only in a narrow non-Effect bootstrap/tooling
 adapter. Effect application code uses `Config`, keeping requirements and test

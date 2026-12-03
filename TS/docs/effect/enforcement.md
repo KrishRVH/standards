@@ -27,7 +27,7 @@ that cell.
 
 This profile defines 30 mandatory rules. Twenty-seven have at least one static
 compiler, language-service, linter, or negative-fixture check; 29 have an
-executable unit, semantic, integration, or diagnostic contract. EFF-001 remains
+executable unit, semantic, integration, or diagnostic contract. EFF-001 is
 the only wholly non-blocking rule: the language service can advise against some
 ceremonial Effect use, but selective adoption is ultimately an architecture
 review. Every row also names its narrower manual remainder; most mechanical
@@ -376,8 +376,8 @@ or repository-host branch protection.
 - **Exception:** Narrow non-Effect bootstrap/tooling adapter with no observable
   secret copy.
 - **Enforcement:** TS partial; LS blocking for Effect environment access;
-  Lint partial; Neg diagnostic fixture; Unit redaction; Sem
-  captured diagnostics (catalog); Int —; CI secret scan; Manual provider adapter review.
+  Lint partial; Neg diagnostic fixture; Unit redaction (catalog); Sem captured
+  diagnostics (catalog); Int —; CI secret scan; Manual provider adapter review.
 - **Version:** Effect Config/Redacted and the language service.
 
 ## EFF-022 — Exhaustive handling and one observer

@@ -39,8 +39,8 @@ way and do not need this catalog's permission to move.
 A future Effect major is handled as one separately scoped migration per
 EFF-028: update the inventory, canonical examples, diagnostics configuration,
 semantic suites, and locks together, so the profile lands on the new major
-with the same closed feedback loop it has today. Evidence comes from Effect 4
-alone: v3 APIs, examples, and documentation describe a different runtime.
+with the same closed feedback loop. Evidence comes from Effect 4 alone: v3
+APIs, examples, and documentation describe a different runtime.
 
 The profile pins TypeScript 6.0.3. `typescript-eslint` 8.74 accepts only
 TypeScript below 6.1. The Stryker Bun runner 1.7 requires TypeScript below 7.
@@ -76,11 +76,6 @@ fragment routes agents to the checks and boundary guides needed for a change. On
 owns every mandatory rule; routed guides hold rationale, exact-version notes,
 and boundary patterns. Bun CLI/server, browser/framework UI,
 published-library, and optional observability guidance are path-local overlays.
-
-Pure synchronous calculations stay plain TypeScript. Use Effect where typed
-operational failure, service requirements, interruption, concurrency, or
-resource lifetime is useful. Use Effect Schema at untrusted/runtime contract
-boundaries; internal trusted types do not require schemas.
 
 The canonical endpoint checker is intentionally small:
 
@@ -127,16 +122,12 @@ correctness and ownership diagnostics are errors. Shape/style opportunities
 are editor suggestions. Outside-Effect native APIs and native boundary
 adapters remain allowed when their contract is explicit.
 
-The standalone command omits `--strict`: in language service 0.87.5, strict
-only makes warnings affect the exit code; it does not promote messages or
-suggestions. The expected-diagnostic harness proves configured blockers fail
-and catches silently ignored diagnostic-name drift. `outdatedApi` is an error,
-so a removed or renamed v3 API fails the gate by name; the migration guide maps
-it to the v4 form.
-
-Do not bulk-apply Effect quick fixes. Some exact-version fixes turn typed
-failure into a defect, change layer dependency topology/lifetime, or change a
-runtime/schema identifier.
+The standalone command omits `--strict`; the
+[diagnostic inventory](docs/effect/diagnostic-inventory.md) records the exit
+behavior of each severity. The expected-diagnostic harness proves configured
+blockers fail and catches silently ignored diagnostic-name drift. `outdatedApi`
+is an error, so a removed or renamed v3 API fails the gate by name; the
+migration guide maps it to the v4 form.
 
 ## Developer API
 
@@ -174,7 +165,7 @@ exports from both entry and non-entry modules. It ignores exports used inside
 their own module (`ignoreExportsUsedInFile`), which contract schemas and
 projection types rely on.
 
-`ts:preflight` runs every non-mutation gate before Stryker can touch source.
+`ts:preflight` runs every non-mutation gate before the mutation sweep.
 `ts:mutants` then audits whether the tests would notice wrong code in Stryker's
 isolated sandbox. The header of `stryker.config.mjs` gives the reasons for its
 test-file selection, `break` floor, timeouts, and worker count.
@@ -228,7 +219,7 @@ locked `mise run standards:check` gate for every pull request, every push to
 Pull-request runs cancel superseded work; main-branch runs do not, so a later
 push cannot hide an earlier main failure.
 
-The workflow pins mise 2026.11.16. The configuration's 2026.11.1 minimum is the
+The workflow pins one mise release. The configuration's `min_version` is the
 documented compatibility floor, not an instruction for CI to float.
 
 `.github/CODEOWNERS` deliberately assigns every path to the placeholder owner
@@ -246,8 +237,8 @@ required jobs, but they do not replace this static and deterministic gate.
 
 The committed primary workflow is typed Oxlint plus Oxfmt. Oxlint runs its
 type-aware rules on the `oxlint-tsgolint` TypeScript 7 backend, while `tsc`
-6.0.3 stays authoritative for compilation and the Effect language service
-keeps its own diagnostics gate.
+stays authoritative for compilation and the Effect language service keeps its
+own diagnostics gate.
 
 The primary lint config keeps `typescript/no-floating-promises` at
 `ignoreVoid: false`; writing `void runtime.runPromise(...)` is not accepted as
@@ -313,18 +304,11 @@ own output.
 
 `bunfig.toml` sets `[run] bun = true`, so package scripts and `node` shebang
 subprocesses resolve through Bun's PATH shim. Mutation orchestration and tests
-also run under Bun. Stryker core 10.1.1 and Bun runner 1.7.2 pass the full
-fixture together. Keep this pairing covered by the full mutation gate when
-upgrading either tool.
+also run under Bun. Keep the Stryker core and Bun runner pairing covered by
+the full mutation gate when upgrading either tool.
 
 `bunfig.toml` also pins install posture and records why: new dependencies land
 exact, and `minimumReleaseAge` delays newly resolved versions for three days.
 The emergency path for a critical patch younger than the window is one
 `bun update --minimum-release-age-excludes=<package>` run, which requires human
 countersign; `bunfig.toml` carries no exception list.
-
-Long-running Bun programs use `BunRuntime.runMain`. Framework applications
-instead build one application-owned `ManagedRuntime`, dispose it at application
-teardown, and supervise background work separately: disposing a ManagedRuntime
-closes its layer and interrupts the fibers its asynchronous runners started,
-but nothing observes their failures.

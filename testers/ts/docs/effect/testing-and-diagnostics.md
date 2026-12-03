@@ -10,10 +10,7 @@ it fail under the faulty behavior, apply the fix, and observe it pass. Remove
 temporary mutation scaffolding. Record the injected or retained fault and the
 red and green commands in the change handoff.
 
-Assert the property, not merely `Exit.isFailure`: expected tag and safe fields,
-absence or presence of defects/interruption, forwarded signal, attempt count,
-provider input, max concurrency, result order, publication permission,
-acquisition/release counts, or full Cause shape. Read a `Cause` with
+EFF-023 names the properties a test asserts. Read a `Cause` with
 `Cause.findErrorOption`, `Cause.hasDies`, `Cause.hasInterruptsOnly`, or its
 ordered `reasons`.
 
@@ -49,10 +46,8 @@ fail-fast sibling interruption and outcome collection. Task-service tests cover
 shutdown and non-interruption failure observation.
 
 The catalog's tester owns the reference suites for these contracts; the
-enforcement map marks them `(catalog)`. A copied profile starts with only the
-endpoint-checker suite and the diagnostics harness. When a project adds an
-async adapter, fork, scoped resource, publication controller, or client
-boundary, port the matching tester suite shape next to it in the same change.
+enforcement map marks them `(catalog)` and says what a copied profile inherits
+and when a project ports one.
 
 ## Static and negative contracts
 
@@ -76,17 +71,15 @@ rejects every other form, including directive text in a string or in comment
 prose, because the language service reads directives from raw source text. The
 harness rejects stale suppressions and diagnostic-name drift. The exact
 per-configured-rule record lives in the
-[0.87.5 diagnostic inventory](diagnostic-inventory.md).
+[diagnostic inventory](diagnostic-inventory.md).
 
 ## CI and documentation contracts
 
-The copied workflow reacts to pull requests, merge-queue groups, pushes to
-`main`, and manual dispatch; performs locked setup and frozen dependency
-installation through the mise task graph; and runs `standards:check`. The
-catalog's governance check validates these triggers, the required task,
-immutable action references, and checkout credential hardening; its tester
-covers the dependency install step. Branch protection remains host
-configuration and requires the workflow's `quality` job.
+The copied workflow implements EFF-029. The catalog's governance check
+validates its triggers, the required task, immutable action references, and
+checkout credential hardening; its tester covers the dependency install step.
+Branch protection remains host configuration and requires the workflow's
+`quality` job.
 
 The catalog's documentation drift checks keep routed paths present, give every
 stable rule ID one complete record in the enforcement map, and keep the

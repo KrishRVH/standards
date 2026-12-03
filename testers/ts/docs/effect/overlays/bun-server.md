@@ -1,7 +1,7 @@
 # Bun server overlay
 
 Read this overlay before changing a Bun process entrypoint, native `fetch`
-adapter, HTTP route, request-body reader, or destination policy. The
+adapter, HTTP route, or request-body reader. The
 [enforcement map](../enforcement.md) owns mandatory wording; this document owns
 the Bun-specific implementation guidance.
 
@@ -18,17 +18,8 @@ only when another observer already reports the failure. A framework callback
 is a different edge: it should run a prebuilt `ManagedRuntime`, project every
 expected route error, and return a `Response`.
 
-Prefer routes whose expected error algebra is exhausted before an
-infrastructure wrapper:
-
-```ts
-declare const executeProtectedRequest: <R>(handler: Effect.Effect<Response, never, R>) => Promise<Response>;
-```
-
-The route maps authentication, authorization, validation, conflict, rate
-limiting, domain rejection, and explicitly temporary service failures to their
-intended response. An outer server boundary observes defects. Request
-interruption remains interruption; it is not a synthetic `500` or `503`.
+Project every expected route error before the infrastructure wrapper; see
+[HTTP server projection](../errors-cause-and-projection.md#http-server-projection).
 
 ## Native fetch and redirects
 
@@ -41,6 +32,10 @@ authorize the `Location` value, and do not automatically retry the rejection.
 `redirect: "error"` rejects the promise and can erase the distinction between a
 redirect and a socket or DNS failure. It is therefore the wrong setting when
 redirect rejection is part of the public or operational classification.
+
+Authorize the destination before the request as
+[URL and origin authorization](../schema-config-and-security.md#url-and-origin-authorization)
+describes.
 
 Effect 4 ships HTTP client and server, filesystem, path, child-process, and
 terminal modules inside `effect` (for example `effect/http`), with Bun
@@ -77,22 +72,6 @@ that the reader was cancelled or its lock released. Tests should use a
 controlled stream to prove successful release, declared and actual oversize,
 read rejection, a stalled read interrupted by the owner, safely observed cleanup
 rejection, cancellation that never settles, and host request abort.
-
-## Destination policy and SSRF boundary
-
-Decode policy origins as HTTPS URLs with no credentials, path beyond `/`,
-query, or fragment. Store their canonical `URL.origin` values and reject
-duplicates after normalization. For each target, keep the caller's stable target ID
-separate from the transport URL and derive a safe origin for authorization and
-diagnostics. Before native I/O, require the HTTPS scheme, empty credentials, an
-authorized origin, and bounded target count and concurrency.
-
-Exact-origin authorization plus redirect rejection is useful but is not a
-complete SSRF defense. An attacker-influenced destination can still be affected
-by DNS rebinding, public names resolving to private addresses, proxy routing,
-or connect-time address substitution. Production adapters that accept such
-destinations need resolver and connect-time IP policy at their actual network
-boundary.
 
 ## Verification
 

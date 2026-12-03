@@ -75,9 +75,10 @@ codec called directly in an Effect body under EFF-020.
 
 ## Exact harness facts
 
-The normal editor and CI project must report zero configured error/warning
-diagnostics. The isolated invalid project proves 37 error locations and a
-nonzero standalone exit; every fixture file must produce at least one.
+The normal editor and CI project must report zero error diagnostics; a rule
+left at an upstream `warning` default prints without failing the gate. The
+isolated invalid project proves 37 error locations and a nonzero standalone
+exit; every fixture file must produce at least one.
 
 One pinned discrepancy is intentional evidence: 0.87.5 reports the
 `missingEffectError` fixture under the name `missingEffectContext`. The
