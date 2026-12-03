@@ -1371,27 +1371,14 @@ fn cargo_workspace_inputs(
             return CargoWorkspaceInputs::default();
         },
     };
-    let mut packages_by_id = BTreeMap::new();
-    for package in metadata.packages {
-        if packages_by_id.contains_key(&package.id) {
-            violations.push(format!(
-                "locked Cargo metadata contains duplicate package id {:?}",
-                package.id
-            ));
-            continue;
-        }
-        packages_by_id.insert(package.id.clone(), package);
-    }
+    let packages_by_id: BTreeMap<_, _> = metadata
+        .packages
+        .into_iter()
+        .map(|package| (package.id.clone(), package))
+        .collect();
 
     let mut inputs = CargoWorkspaceInputs::default();
-    let mut seen_members = BTreeSet::new();
     for member_id in metadata.workspace_members {
-        if !seen_members.insert(member_id.clone()) {
-            violations.push(format!(
-                "locked Cargo metadata contains duplicate workspace member id {member_id:?}"
-            ));
-            continue;
-        }
         let Some(package) = packages_by_id.get(&member_id) else {
             violations.push(format!(
                 "locked Cargo metadata workspace member {member_id:?} has no matching package"
