@@ -6,6 +6,14 @@ import { makeRuntimeLeaseOwner } from '../support/runtime-lease.js';
 
 class OperationRejected extends Data.TaggedError('OperationRejected') {}
 
+// Publication follows a completed fiber within microtasks, which all drain
+// before a timer fires. Waiting on the controller instead would revoke
+// publication itself and hide a faulty `interrupt`.
+const settled = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 const makeController = () => {
   const failures: Cause.Cause<unknown>[] = [];
 
@@ -40,10 +48,11 @@ test('interrupt revokes publication even when underlying work ignores cancellati
   controller.interrupt();
   completion.resolve('stale-result');
   await underlyingFinished.promise;
-  await controller.interruptAndWait();
+  await settled();
 
   expect(published).toEqual([]);
   expect(failures).toEqual([]);
+  await controller.interruptAndWait();
 });
 
 test('interrupt revokes publication synchronously when the operation already succeeded', async () => {
@@ -56,10 +65,11 @@ test('interrupt revokes publication synchronously when the operation already suc
     published.push(value);
   });
   controller.interrupt();
-  await controller.interruptAndWait();
+  await settled();
 
   expect(published).toEqual([]);
   expect(failures).toEqual([]);
+  await controller.interruptAndWait();
 });
 
 test('replaceWith waits for the previous finalizer before starting replacement work', async () => {

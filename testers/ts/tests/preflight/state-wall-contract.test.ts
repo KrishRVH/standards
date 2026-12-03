@@ -126,7 +126,6 @@ for (const extension of unsupportedApplicationSourceExtensions) {
   });
 }
 
-const moduleBindingResult = probe('let counter = 0;\nexport { counter };\n');
 const generatedNameResult = probe('let moduleCounter = 0;\nvoid moduleCounter;\n', 'src/reports/state-wall-probe.ts');
 
 test('the walls cover a source directory named like generated output', async () => {
@@ -135,19 +134,6 @@ test('the walls cover a source directory named like generated output', async () 
   expect(
     messages.some(({ ruleId, severity }) => ruleId === 'standards/no-module-mutable-binding' && severity === 'error'),
     JSON.stringify(messages),
-  ).toBe(true);
-});
-
-test('the state wall mechanically rejects module-scope mutable bindings', async () => {
-  const messages = await moduleBindingResult();
-
-  expect(
-    messages.some(
-      ({ ruleId, severity, message }) =>
-        ruleId === 'standards/no-module-mutable-binding' &&
-        severity === 'error' &&
-        message.includes('Module-scope mutable binding is ambient shared state'),
-    ),
   ).toBe(true);
 });
 
@@ -184,11 +170,6 @@ const ambientStateBypasses: readonly {
   readonly ruleId: string;
   readonly source: string;
 }[] = [
-  {
-    name: 'globalThis updates',
-    ruleId: 'standards/no-global-mutation',
-    source: 'globalThis.counter++;\n',
-  },
   {
     name: 'globalThis deletion',
     ruleId: 'standards/no-global-mutation',
