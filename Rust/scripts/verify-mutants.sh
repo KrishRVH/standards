@@ -11,5 +11,5 @@ fi
 
 MUTATION_REPORT_MODE="$mode" \
   MUTATION_REPORT_DIRECTORY="$report_directory" \
-  cargo test --locked --all-features --test mutation_report_policy \
-  verify_configured_report -- --exact --ignored --nocapture
+  cargo nextest run --locked --all-features --test mutation_report_policy --no-tests fail \
+  -- --ignored --exact --nocapture verify_configured_report

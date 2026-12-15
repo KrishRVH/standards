@@ -105,9 +105,9 @@ release what the value owns, including best-effort removal of local files as
 in a reasoned `#[expect(lint, reason = "...")]` on the smallest enclosing
 statement or item.
 Name the invariant that holds and why restructuring would be worse.
-`tests/allow_policy.rs` rejects a blank reason, a lint group, several lints in
-one attribute, a crate-level expectation outside test targets, and an
-expectation of a panic lint such as `clippy::unwrap_used` or of a
+`tests/allow_policy.rs` rejects a missing or blank reason, a lint group,
+several lints in one attribute, a crate-level expectation outside test targets,
+and an expectation of a panic lint such as `clippy::unwrap_used` or of a
 `clippy::disallowed_*` lint on a whole module, `impl`, or `trait` outside test
 code.
 Stale expectations fail the lint gate. Lint levels come only from

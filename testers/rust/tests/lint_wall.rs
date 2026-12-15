@@ -19,7 +19,7 @@ const PROBE_INPUT: &str = "policy-fixtures/lint-wall.rs.in";
 const PROBE_SOURCE: &str = "src/lib.rs";
 const ERROR_MARKER: &str = "//~ ERROR ";
 const TASK_FRAGMENT: &str = ".config/mise/conf.d/20-rust.toml";
-const PROOF_COMMAND: &str = "cargo test --locked --all-features --test lint_wall -- --ignored";
+const PROOF_COMMAND: &str = "cargo nextest run --locked --all-features --test lint_wall --no-tests fail -- --ignored --exact gate_clippy_reports_exactly_the_marked_probe_diagnostics";
 const UNUSED_DEPS_COMMAND: &str =
     "CARGO_BUILD_WARNINGS=deny cargo check --workspace --all-features --locked";
 /// The `rust:lint` keys a replay of its `run` value reproduces. Any other key,
@@ -742,9 +742,10 @@ fn rejects_a_lint_task_the_proof_cannot_replay() {
 fn rust_policy_runs_the_lint_wall_proof() {
     let tasks = rust_tasks(&project_root()).unwrap_or_else(|error| panic!("{error}"));
     let policy = task_run(&tasks, "rust:policy").unwrap_or_else(|error| panic!("{error}"));
-    assert!(
-        policy.lines().any(|line| line.trim() == PROOF_COMMAND),
-        "rust:policy must run the ignored lint-wall proof with `{PROOF_COMMAND}`"
+    assert_eq!(
+        policy.trim(),
+        PROOF_COMMAND,
+        "rust:policy must run only the lint-wall proof so its exit status decides the gate"
     );
 }
 

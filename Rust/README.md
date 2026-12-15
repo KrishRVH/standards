@@ -96,12 +96,11 @@ inside macro bodies. It rejects `#[warn]` attributes the same way, because
 `#![warn(warnings)]` in source outranks the gate's `-D warnings` and a `#[warn]`
 on a denied lint then leaves only a warning. It also rejects direct, repeated,
 and `cfg_attr`-nested attribute-metavariable emission. Fixed `#[doc = $description]` attributes
-remain legal because only their documentation value is forwarded. It rejects
-`expect` attributes that name more than one lint, a lint group, an
-`allow_attributes` lint, or `renamed_and_removed_lints`, or whose reason is
-blank, and crate-level
-`#![expect]` attributes at the root of
-every workspace target except tests, whose roots still may not expect
+remain legal because only their documentation value is forwarded. Even in
+inactive `cfg_attr` branches, each `expect` must name one lint and give a
+nonblank reason. The scanner rejects lint groups, the `allow_attributes`
+lints, and `renamed_and_removed_lints`. It rejects crate-level `#![expect]`
+at the root of every workspace target except tests, whose roots may not expect
 `clippy::arithmetic_side_effects`. A group counts under a soft-renamed alias
 too, such as `clippy::all` for `clippy::default`. rustc applies an expectation
 under a lint's former name to the current lint and reports the rename through
@@ -189,8 +188,10 @@ restrictions, suppression attributes, and positive controls rather than every
 lint, and the test lists the diagnostic codes the probe must keep marking;
 change both together with the wall. The `.rs.in` extension keeps the probe's
 deliberate violations out of the project's builds and the `allow` scan. A
-non-ignored test in the same file fails if the proof command disappears from
-`rust:policy`; it cannot show that the command runs.
+non-ignored test in the same file pins the entire `rust:policy` command so a
+shell step cannot skip the proof or mask its failure. Both the proof and the
+mutation report verifier run one ignored test by exact name. Nextest fails
+if the selection is empty.
 
 Use `rust:lock` to deliberately refresh `Cargo.lock` after dependency changes
 without upgrading unrelated packages. Every other Cargo task that resolves

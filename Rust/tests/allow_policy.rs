@@ -297,7 +297,7 @@ fn allow_violation_lines(tokens: &TokenStream) -> Vec<usize> {
         if (!fixed_doc_value && contains_macro_metavariable(&attribute.tokens))
             || attribute.meta.is_some_and(|meta| {
                 meta_contains(&meta, |meta| {
-                    lowers_lint_levels(meta) || is_broad_expectation(meta) || has_blank_reason(meta)
+                    lowers_lint_levels(meta) || invalid_expectation(meta)
                 })
             })
         {
@@ -406,33 +406,28 @@ fn lowers_lint_levels(meta: &Meta) -> bool {
     path_is_ident(meta.path(), "allow") || path_is_ident(meta.path(), "warn")
 }
 
-/// An expectation must name one lint that is not a group, a lint that keeps
-/// `#[allow]` out, or the lint that reports a former lint name.
-fn is_broad_expectation(meta: &Meta) -> bool {
-    let lints = expected_lints(meta);
-    lints.len() > 1
-        || lints.iter().any(|lint| {
-            LINT_GROUPS.contains(&lint.as_str())
-                || LINT_GROUP_ALIASES.contains(&lint.as_str())
-                || ALLOW_ATTRIBUTE_LINTS.contains(&lint.as_str())
-                || lint == RENAME_LINT
-        })
+/// Check the reason even on inactive targets, where Clippy never sees it.
+/// One named lint keeps a single exception from silencing a whole group.
+fn invalid_expectation(meta: &Meta) -> bool {
+    if !is_expectation(meta) {
+        return false;
+    }
+    let arguments = list_arguments(meta);
+    let [Meta::Path(path), reason] = arguments.as_slice() else {
+        return true;
+    };
+    let lint = path_name(path);
+    !has_nonblank_reason(reason)
+        || LINT_GROUPS.contains(&lint.as_str())
+        || LINT_GROUP_ALIASES.contains(&lint.as_str())
+        || ALLOW_ATTRIBUTE_LINTS.contains(&lint.as_str())
+        || lint == RENAME_LINT
 }
 
 fn expects_arithmetic(meta: &Meta) -> bool {
     expected_lints(meta)
         .iter()
         .any(|lint| lint == "clippy::arithmetic_side_effects")
-}
-
-/// An expectation whose reason is blank names no invariant, though it
-/// satisfies `clippy::allow_attributes_without_reason`.
-fn has_blank_reason(meta: &Meta) -> bool {
-    is_expectation(meta)
-        && list_arguments(meta)
-            .iter()
-            .filter_map(reason_text)
-            .any(|reason| reason.trim().is_empty())
 }
 
 /// The lints an `expect` attribute names; empty for any other attribute.
@@ -460,16 +455,15 @@ fn list_arguments(meta: &Meta) -> Vec<Meta> {
         .map_or_default(|arguments| arguments.into_iter().collect())
 }
 
-/// The text of a `reason = "..."` argument.
-fn reason_text(argument: &Meta) -> Option<String> {
+fn has_nonblank_reason(argument: &Meta) -> bool {
     if let Meta::NameValue(pair) = argument
         && path_is_ident(&pair.path, "reason")
         && let Expr::Lit(value) = &pair.value
         && let Lit::Str(reason) = &value.lit
     {
-        Some(reason.value())
+        !reason.value().trim().is_empty()
     } else {
-        None
+        false
     }
 }
 
@@ -526,10 +520,7 @@ fn is_mutants_skip(meta: &Meta) -> bool {
 fn is_reasoned_function_skip(trees: &[TokenTree], attribute: &Attribute) -> bool {
     let reasoned = attribute.meta.as_ref().is_some_and(|meta| {
         is_mutants_skip(meta)
-            && matches!(
-                list_arguments(meta).as_slice(),
-                [argument] if reason_text(argument).is_some_and(|reason| !reason.trim().is_empty())
-            )
+            && matches!(list_arguments(meta).as_slice(), [argument] if has_nonblank_reason(argument))
     });
     reasoned && !attribute.inner && precedes_function(trees, attribute.end)
 }
@@ -1678,7 +1669,7 @@ fn scan_source_file(
     let lines = allow_violation_lines(&tokens);
     if !lines.is_empty() {
         violations.push(format!(
-            "{} has #[allow] or #[warn] attributes, broad or blank-reason #[expect] attributes, or attributes forwarded from macro metavariables ({}); use one lint, under its current name, in an #[expect] whose reason names the invariant, on the smallest enclosing statement or item (AGENTS.md)",
+            "{} has #[allow], #[warn], a broad or unjustified #[expect], or attributes forwarded from macro metavariables ({}). Use #[expect] on the smallest enclosing statement or item with one current lint name and a nonblank reason naming the invariant (AGENTS.md)",
             canonical_path.display(),
             line_list(lines)
         ));
@@ -1897,17 +1888,20 @@ fn rejects_a_shebang_line_that_hides_source_from_the_scan() {
 }
 
 #[test]
-fn rejects_expectations_with_blank_reasons() {
+fn rejects_expectations_without_a_nonblank_reason() {
     let source = r#"
         #[expect(clippy::unwrap_used, reason = "")]
         fn empty() {}
 
         #[cfg_attr(test, expect(dead_code, reason = "   "))]
         fn whitespace() {}
+
+        #[cfg_attr(windows, expect(clippy::disallowed_methods))]
+        fn clock() {}
         "#;
     assert_eq!(
         allow_policy_violation_count(source).expect("valid Rust tokens"),
-        2
+        3
     );
 }
 

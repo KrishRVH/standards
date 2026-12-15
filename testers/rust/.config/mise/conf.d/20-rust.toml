@@ -24,7 +24,7 @@ run = "cargo fmt --all -- --check"
 # Cargo tasks share one build-directory lock, so the gate orders them from the
 # cheapest check to the full test run instead of letting them contend for it.
 # rust:policy and rust:mutants run beside them, and cargo-mutants builds in its
-# own copy of the tree. rust:policy's `cargo test` build also takes the shared
+# own copy of the tree. rust:policy's nextest build also takes the shared
 # lock; the rest of its time goes to Clippy on the lint-wall probe, which uses a
 # separate target directory.
 # tests/lint_wall.rs replays only rust:lint's run value: keep it one plain
@@ -36,7 +36,7 @@ run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warn
 
 [tasks."rust:policy"]
 description = "Prove the configured lint wall fires"
-run = "cargo test --locked --all-features --test lint_wall -- --ignored"
+run = "cargo nextest run --locked --all-features --test lint_wall --no-tests fail -- --ignored --exact gate_clippy_reports_exactly_the_marked_probe_diagnostics"
 
 # An explicit target flag such as --lib can skip Cargo's check of
 # [dependencies] and [build-dependencies], so this task keeps the default target
