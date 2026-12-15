@@ -103,7 +103,6 @@ retry() {
   max_attempts="$RETRY_MAX_ATTEMPTS"
   attempt=1
   delay=2
-  rc=0
 
   while :; do
     "$@"
@@ -123,7 +122,6 @@ retry_quiet() {
   delay=2
   tmp="$(mktemp_file)" || return 1
   register_tmp "$tmp"
-  rc=0
 
   while :; do
     "$@" > "$tmp" 2>&1

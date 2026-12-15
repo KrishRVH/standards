@@ -65,19 +65,15 @@ shebang_dialect() {
   esac
 }
 
-has_recognized_shell_shebang() {
-  shebang_dialect "$1" > /dev/null
+has_shell_extension() {
+  case "$1" in
+    *.sh | *.bash | *.bats | *.zsh) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 is_shell_file() {
-  case "$1" in
-    *.sh | *.bash | *.bats | *.zsh)
-      return 0
-      ;;
-    *) ;;
-  esac
-
-  [ -f "$1" ] && has_recognized_shell_shebang "$1"
+  has_shell_extension "$1" || { [ -f "$1" ] && shebang_dialect "$1" > /dev/null; }
 }
 
 reject_shell_symlinks() {
@@ -139,17 +135,6 @@ dialect_for() {
   esac
 }
 
-shellcheck_shell_for() {
-  case "$1" in
-    posix)
-      printf 'sh'
-      ;;
-    *)
-      printf '%s' "$1"
-      ;;
-  esac
-}
-
 is_glue_script() {
   case "$1" in
     scripts/* | bin/* | ci/* | tools/* | dev/*)
@@ -161,98 +146,45 @@ is_glue_script() {
   esac
 }
 
-policy_files() {
-  local file
-  while IFS= read -r -d '' file; do
-    [ -f "${file}" ] || continue
-    if is_shell_file "${file}" || { is_glue_script "${file}" && [ -x "${file}" ] && ! has_shebang "${file}"; }; then
-      printf '%s\0' "${file}"
-    fi
-  done < "${project_file_list}"
-}
-
-run_shfmt() {
-  local mode="$1"
-  local status=0
-  local count=0
-  local file dialect
+run_tool() {
+  local tool="$1" file dialect
+  local status=0 count=0
 
   while IFS= read -r -d '' file; do
     dialect="$(dialect_for "${file}")"
-    if [ "${dialect}" = "zsh" ]; then
-      continue
-    fi
+    case "${tool}:${dialect}" in
+      shfmt:zsh | shellcheck:zsh | syntax:bats) continue ;;
+      syntax:posix | shellcheck:posix) dialect="sh" ;;
+      *) ;;
+    esac
 
     count=$((count + 1))
-
-    if [ "${mode}" = "write" ]; then
-      shfmt -w "${SHFMT_FLAGS[@]}" -ln "${dialect}" "${file}" || status=1
-    else
-      shfmt -d "${SHFMT_FLAGS[@]}" -ln "${dialect}" "${file}" || status=1
-    fi
-  done < <(shell_files)
-
-  if [ "${count}" -eq 0 ]; then
-    echo "No shfmt-compatible shell files found."
-  fi
-
-  return "${status}"
-}
-
-run_shellcheck() {
-  local status=0
-  local count=0
-  local file dialect shell
-
-  while IFS= read -r -d '' file; do
-    dialect="$(dialect_for "${file}")"
-    if [ "${dialect}" = "zsh" ]; then
-      continue
-    fi
-
-    shell="$(shellcheck_shell_for "${dialect}")"
-    count=$((count + 1))
-    shellcheck -s "${shell}" "${file}" || status=1
-  done < <(shell_files)
-
-  if [ "${count}" -eq 0 ]; then
-    echo "No ShellCheck-compatible shell files found."
-  fi
-
-  return "${status}"
-}
-
-run_syntax() {
-  local status=0
-  local count=0
-  local file dialect
-
-  while IFS= read -r -d '' file; do
-    dialect="$(dialect_for "${file}")"
-    case "${dialect}" in
-      bash)
-        count=$((count + 1))
-        bash -n "${file}" || status=1
+    case "${tool}" in
+      shfmt)
+        shfmt "$2" "${SHFMT_FLAGS[@]}" -ln "${dialect}" "${file}" || status=1
         ;;
-      posix)
-        count=$((count + 1))
-        sh -n "${file}" || status=1
+      shellcheck)
+        shellcheck -s "${dialect}" "${file}" || status=1
         ;;
-      zsh)
-        count=$((count + 1))
-        if ! command -v zsh > /dev/null 2>&1; then
+      syntax)
+        if [ "${dialect}" = zsh ] && ! command -v zsh > /dev/null 2>&1; then
           echo "${file}: zsh is required to syntax-check zsh scripts." >&2
           status=1
         else
-          zsh -n "${file}" || status=1
+          "${dialect}" -n "${file}" || status=1
         fi
         ;;
-      *) ;;
+      *) return 2 ;;
     esac
   done < <(shell_files)
 
   if [ "${count}" -eq 0 ]; then
-    echo "No standalone shell scripts found for syntax checks."
+    case "${tool}" in
+      shfmt) echo "No shfmt-compatible shell files found." ;;
+      shellcheck) echo "No ShellCheck-compatible shell files found." ;;
+      syntax) echo "No standalone shell scripts found for syntax checks." ;;
+      *) return 2 ;;
+    esac
   fi
 
   return "${status}"
@@ -263,13 +195,15 @@ run_policy() {
   local file finding
 
   while IFS= read -r -d '' file; do
-    is_glue_script "${file}" || continue
-
-    if ! has_recognized_shell_shebang "${file}"; then
+    is_glue_script "${file}" && [ -f "${file}" ] || continue
+    if shebang_dialect "${file}" > /dev/null; then
+      continue
+    fi
+    if has_shell_extension "${file}" || { [ -x "${file}" ] && ! has_shebang "${file}"; }; then
       echo "${file}: project glue scripts need a recognized shell shebang." >&2
       status=1
     fi
-  done < <(policy_files)
+  done < "${project_file_list}"
 
   # A suppression names the invariant that makes the warning safe to ignore.
   while IFS= read -r -d '' file; do
@@ -289,13 +223,9 @@ run_tests() {
   local file
 
   while IFS= read -r -d '' file; do
-    case "${file}" in
-      *.bats)
-        files+=("${file}")
-        ;;
-      *) ;;
-    esac
-  done < <(shell_files)
+    [[ "${file}" == *.bats && -f "${file}" && ! -L "${file}" ]] || continue
+    files+=("./${file}")
+  done < "${project_file_list}"
 
   if [ "${#files[@]}" -eq 0 ]; then
     echo "No Bats tests found."
@@ -307,20 +237,20 @@ run_tests() {
 
 case "${SUBCOMMAND}" in
   fmt)
-    run_shfmt write
+    run_tool shfmt -w
     ;;
   fmt-check)
-    run_shfmt check
+    run_tool shfmt -d
     ;;
   lint)
     status=0
-    run_shellcheck || status=1
-    run_syntax || status=1
+    run_tool shellcheck || status=1
+    run_tool syntax || status=1
     run_policy || status=1
     exit "${status}"
     ;;
   syntax)
-    run_syntax
+    run_tool syntax
     ;;
   policy)
     run_policy
@@ -328,7 +258,5 @@ case "${SUBCOMMAND}" in
   test)
     run_tests
     ;;
-  *)
-    exit 2
-    ;;
+  *) exit 2 ;;
 esac

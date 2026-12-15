@@ -438,14 +438,11 @@ git_repo() {
 }
 
 github_api_fetch() {
-  local url="$1"
-  shift
-
   curl_fetch \
     -H 'Accept: application/vnd.github+json' \
     -H "X-GitHub-Api-Version: $BOOTSTRAP_GITHUB_API_VERSION" \
     -H 'User-Agent: wsl-setup.sh' \
-    "$url" "$@"
+    "$1"
 }
 
 verify_sha256_digest() {
@@ -596,27 +593,25 @@ install_flyline() {
 cargo_install_latest() {
   local crate="$1"
   local bin="$2"
-  shift 2
 
   if has "$bin" && [[ "$BOOTSTRAP_CARGO_UPGRADE" != "1" ]]; then
     return 0
   fi
 
   msg "cargo: install/update $bin ($crate)"
-  # We never pass a version requirement, so cargo-binstall installs a newer
-  # release when one exists and no-ops otherwise. Passing --force here would
-  # redownload and replace every crate on every run.
+  # Without a version constraint, cargo-binstall upgrades as needed. --force
+  # would reinstall every crate on every run.
   if has cargo-binstall; then
-    if retry_quiet env BINSTALL_DISABLE_TELEMETRY=true cargo binstall --no-confirm "$@" "$crate"; then
+    if retry_quiet env BINSTALL_DISABLE_TELEMETRY=true cargo binstall --no-confirm "$crate"; then
       has "$bin" || die "cargo-binstall installed $crate but '$bin' was not found in PATH"
       return 0
     fi
     warn "cargo-binstall failed for $crate; falling back to cargo install"
   fi
 
-  if ! retry_quiet cargo install --quiet --locked "$@" "$crate"; then
+  if ! retry_quiet cargo install --quiet --locked "$crate"; then
     warn "locked cargo install failed for $crate; retrying with dependency resolution"
-    retry_quiet cargo install --quiet "$@" "$crate"
+    retry_quiet cargo install --quiet "$crate"
   fi
   has "$bin" || die "installed $crate but '$bin' was not found in PATH"
 }
@@ -703,12 +698,10 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
   release_arch="$(dpkg --print-architecture)"
   case "$release_arch" in
     amd64)
-      release_go_arch="amd64"
       release_uname_arch="x86_64"
       release_herdr_arch="x86_64"
       ;;
     arm64)
-      release_go_arch="arm64"
       release_uname_arch="arm64"
       release_herdr_arch="aarch64"
       ;;
@@ -717,12 +710,12 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
       ;;
   esac
 
-  install_github_release_binary mikefarah/yq yq "^yq_linux_${release_go_arch}$"
-  install_github_release_binary mvdan/sh shfmt "^shfmt_v[^/]+_linux_${release_go_arch}$"
+  install_github_release_binary mikefarah/yq yq "^yq_linux_${release_arch}$"
+  install_github_release_binary mvdan/sh shfmt "^shfmt_v[^/]+_linux_${release_arch}$"
   install_github_release_binary jesseduffield/lazygit lazygit "^lazygit_[^/]+_linux_${release_uname_arch}\\.tar\\.gz$"
   install_github_release_binary muesli/duf duf "^duf_[^/]+_linux_${release_uname_arch}\\.tar\\.gz$"
-  install_github_release_binary johnkerl/miller mlr "^miller-[^/]+-linux-${release_go_arch}\\.tar\\.gz$"
-  install_github_release_binary cli/cli gh "^gh_[^/]+_linux_${release_go_arch}\\.tar\\.gz$"
+  install_github_release_binary johnkerl/miller mlr "^miller-[^/]+-linux-${release_arch}\\.tar\\.gz$"
+  install_github_release_binary cli/cli gh "^gh_[^/]+_linux_${release_arch}\\.tar\\.gz$"
   # Herdr publishes bare Linux binaries; use its official GitHub release assets.
   install_github_release_binary herdrdev/herdr herdr "^herdr-linux-${release_herdr_arch}$"
 
@@ -730,10 +723,9 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
   install_or_update_mise
 
   # --- neovim (latest stable) -------------------------------------------------
-  # Install upstream Neovim release tarballs so we are not stuck on Ubuntu's
-  # older neovim package and so arm64 works with the artifacts upstream ships.
+  # Upstream ships the latest stable release for both supported architectures.
   install_latest_neovim() {
-    local latest_json latest_tag latest_version current arch asset_arch asset_dir
+    local latest_json latest_tag latest_version current asset_dir
     local asset_name asset_count asset_url asset_digest tmpdir downloaded_version installed_version
 
     if has nvim && [[ "$BOOTSTRAP_GITHUB_UPGRADE" != "1" ]]; then
@@ -754,14 +746,7 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
 
     msg "neovim: installing/upgrading $latest_tag"
 
-    arch="$(dpkg --print-architecture)"
-    case "$arch" in
-      amd64) asset_arch="x86_64" ;;
-      arm64) asset_arch="arm64" ;;
-      *) die "unsupported dpkg arch for nvim: $arch" ;;
-    esac
-
-    asset_dir="nvim-linux-$asset_arch"
+    asset_dir="nvim-linux-$release_uname_arch"
     asset_name="$asset_dir.tar.gz"
     asset_count="$(printf '%s\n' "$latest_json" | jq --arg name "$asset_name" '[.assets[] | select(.name == $name)] | length')"
     [[ "$asset_count" == "1" ]] || die "Neovim $latest_tag: expected one $asset_name asset, found $asset_count"

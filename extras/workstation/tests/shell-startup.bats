@@ -1,6 +1,14 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2154 # Bats supplies BATS_TEST_TMPDIR and BATS_TEST_DIRNAME.
 
+extract_heredoc() {
+  awk -v delimiter="$2" '
+    $0 ~ "<<[[:space:]]*." delimiter "." { body = 1; next }
+    body && $0 == delimiter { exit }
+    body { print }
+  ' "$1"
+}
+
 # Exercise the generated shell code without running either machine installer.
 check_cached_startup() {
   local script="$BATS_TEST_DIRNAME/../${2:-wsl-setup.sh}"
@@ -40,11 +48,7 @@ SHIM
     chmod +x "$fixture/.local/bin/$tool" "$data_dir/shims/$tool"
   done
   for tool in SHELLENV REFRESH BASHRC; do
-    awk -v delimiter="$tool" '
-      $0 ~ "<<[[:space:]]*." delimiter "." { body = 1; next }
-      body && $0 == delimiter { exit }
-      body { print }
-    ' "$script" > "$fixture/$tool"
+    extract_heredoc "$script" "$tool" > "$fixture/$tool"
     [[ -s "$fixture/$tool" ]]
   done
   cp "$fixture/SHELLENV" "$fixture/.config/shell/env.sh"
@@ -166,11 +170,7 @@ SHIM
   printf '#!/bin/sh\nprintf "host\\n"\n' > "$fixture/.cargo/bin/node"
   chmod +x "$fixture/project tools/node" "$fixture/.cargo/bin/node"
   for script in wsl-setup.sh macbook-setup.sh; do
-    awk '
-      /<<[[:space:]]*.SHELLENV./ { body = 1; next }
-      body && /^SHELLENV$/ { exit }
-      body { print }
-    ' "$BATS_TEST_DIRNAME/../$script" > "$fixture/.config/shell/env.sh"
+    extract_heredoc "$BATS_TEST_DIRNAME/../$script" SHELLENV > "$fixture/.config/shell/env.sh"
     for shell in /bin/sh /bin/bash; do
       # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
       run env -i HOME="$fixture" MISE_DATA_DIR="$fixture/mise" \
@@ -238,11 +238,7 @@ SHIM
 @test "WSL Windows PATH trimming preserves prepended toolchains and honors the opt-in" {
   local fixture="$BATS_TEST_TMPDIR/windows-path" keep shell
   mkdir -p "$fixture"
-  awk '
-    /<<[[:space:]]*.SHELLENV./ { body = 1; next }
-    body && /^SHELLENV$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/env.sh"
+  extract_heredoc "$BATS_TEST_DIRNAME/../wsl-setup.sh" SHELLENV > "$fixture/env.sh"
   for keep in 0 1; do
     for shell in /bin/sh /bin/bash; do
       # shellcheck disable=SC2016 # Parameters belong to the isolated shell.
@@ -264,11 +260,7 @@ SHIM
 @test "macOS environment retains Homebrew manual paths and caller prefixes" {
   local fixture="$BATS_TEST_TMPDIR/homebrew"
   mkdir -p "$fixture/brew/bin" "$fixture/brew/sbin"
-  awk '
-    /<<[[:space:]]*.SHELLENV./ { body = 1; next }
-    body && /^SHELLENV$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../macbook-setup.sh" > "$fixture/env.sh"
+  extract_heredoc "$BATS_TEST_DIRNAME/../macbook-setup.sh" SHELLENV > "$fixture/env.sh"
   # shellcheck disable=SC2016 # The isolated shell expands the fixture variables.
   run env -i HOME="$fixture" PATH="$fixture/project:/usr/bin:/bin" \
     HOMEBREW_PREFIX="$fixture/brew" MANPATH=/custom/man: INFOPATH=/custom/info: \
@@ -288,11 +280,7 @@ SHIM
   local script layout fixture="$BATS_TEST_TMPDIR/system-path"
   mkdir -p "$fixture/.cargo/bin"
   for script in wsl-setup.sh macbook-setup.sh; do
-    awk '
-      /<<[[:space:]]*.SHELLENV./ { body = 1; next }
-      body && /^SHELLENV$/ { exit }
-      body { print }
-    ' "$BATS_TEST_DIRNAME/../$script" > "$fixture/env.sh"
+    extract_heredoc "$BATS_TEST_DIRNAME/../$script" SHELLENV > "$fixture/env.sh"
     for layout in \
       '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/mnt/c/Windows' \
       '/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin'; do
@@ -348,11 +336,7 @@ SHIM
     body { print }
     body && /^\}/ { exit }
   ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/configure.sh"
-  awk '
-    /<<[[:space:]]*.BASHRC./ { body = 1; next }
-    body && /^BASHRC$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/.config/bash/interactive.bash"
+  extract_heredoc "$BATS_TEST_DIRNAME/../wsl-setup.sh" BASHRC > "$fixture/.config/bash/interactive.bash"
   for profile in .profile .bash_login .bash_profile; do
     printf 'export USER_SETTING=preserved\n' > "$fixture/$profile"
     # shellcheck disable=SC2016 # Parameters belong to the isolated Bash.
@@ -381,11 +365,7 @@ SHIM
 @test "WSL toolhelp completion offers commands tools and categories" {
   local fixture="$BATS_TEST_TMPDIR/toolhelp"
   mkdir -p "$fixture"
-  awk '
-    /<<[[:space:]]*.TOOLHELP_COMPLETION./ { body = 1; next }
-    body && /^TOOLHELP_COMPLETION$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/completion.bash"
+  extract_heredoc "$BATS_TEST_DIRNAME/../wsl-setup.sh" TOOLHELP_COMPLETION > "$fixture/completion.bash"
   run bash -c '
     source "$1"
     COMP_WORDS=(toolhelp bas); COMP_CWORD=1; _toolhelp
@@ -402,11 +382,7 @@ SHIM
   [[ -r /usr/share/bash-completion/bash_completion ]] || skip "requires Ubuntu bash-completion"
   local fixture="$BATS_TEST_TMPDIR/lazy-completion"
   mkdir -p "$fixture/data/bash-completion/completions" "$fixture/data"
-  awk '
-    /<< .BASHRC./ { body = 1; next }
-    body && /^BASHRC$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/interactive.bash"
+  extract_heredoc "$BATS_TEST_DIRNAME/../wsl-setup.sh" BASHRC > "$fixture/interactive.bash"
   cat > "$fixture/data/bash-completion/completions/workstation-probe" << 'COMPLETION'
 _fixture_complete() { COMPREPLY=(working); }
 complete -F _fixture_complete workstation-probe
@@ -453,11 +429,7 @@ COMPLETION
     : > "$fixture/brew/opt/fzf/shell/key-bindings.bash"
     : > "$fixture/calls"
     mkdir -p "$fixture/.cache/bash" "$fixture/.local/bin" "$fixture/.config/bash"
-    awk '
-    /<< .BASHRC./ { body = 1; next }
-    body && /^BASHRC$/ { exit }
-    body { print }
-  ' "$BATS_TEST_DIRNAME/../$script" > "$fixture/interactive.bash"
+    extract_heredoc "$BATS_TEST_DIRNAME/../$script" BASHRC > "$fixture/interactive.bash"
     # shellcheck disable=SC2016 # These scripts expand HOME in the fixture shell.
     {
       printf '%s\n' 'echo personal >> "$HOME/calls"' > "$fixture/.config/bash/local.bash"
@@ -500,8 +472,7 @@ RC
 @test "WSL fuzzy directory selection runs directory-change hooks before returning" {
   local fixture="$BATS_TEST_TMPDIR/fcd"
   mkdir -p "$fixture/project with spaces"
-  awk '/<< .BASHRC./ { body = 1; next } body && /^BASHRC$/ { exit } body { print }' \
-    "$BATS_TEST_DIRNAME/../wsl-setup.sh" > "$fixture/interactive.bash"
+  extract_heredoc "$BATS_TEST_DIRNAME/../wsl-setup.sh" BASHRC > "$fixture/interactive.bash"
   # shellcheck disable=SC2016 # The fixture shell expands its own HOME and PWD.
   run env -i HOME="$fixture" PATH=/usr/bin:/bin bash --noprofile --norc -ic '
     source "$HOME/interactive.bash"
@@ -549,8 +520,7 @@ RC
   local script fixture="$BATS_TEST_TMPDIR/refresh" tool
   mkdir -p "$fixture/.cache/bash" "$fixture/bin"
   for script in wsl-setup.sh macbook-setup.sh; do
-    awk '/<< .REFRESH./ { body = 1; next } body && /^REFRESH$/ { exit } body { print }' \
-      "$BATS_TEST_DIRNAME/../$script" > "$fixture/refresh.sh"
+    extract_heredoc "$BATS_TEST_DIRNAME/../$script" REFRESH > "$fixture/refresh.sh"
     for tool in starship zoxide atuin mise; do
       printf 'stale hook\n' > "$fixture/.cache/bash/$tool.bash"
     done
@@ -570,8 +540,7 @@ RC
   mkdir -p "$fixture/brew/opt/fzf/shell" "$fixture/dir with spaces"
   : > "$fixture/brew/opt/fzf/shell/key-bindings.bash"
   for script in wsl-setup.sh macbook-setup.sh; do
-    awk '/<< .BASHRC./ { body = 1; next } body && /^BASHRC$/ { exit } body { print }' \
-      "$BATS_TEST_DIRNAME/../$script" > "$fixture/interactive.bash"
+    extract_heredoc "$BATS_TEST_DIRNAME/../$script" BASHRC > "$fixture/interactive.bash"
     cat > "$fixture/rc" << 'RC'
 enable() { return 0; }
 flyline() { [[ $1 != key ]] || printf '%s\n' "$*" >> "$HOME/bindings"; }
