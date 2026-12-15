@@ -21,19 +21,15 @@ struct Counts {
 }
 
 impl Counts {
-    fn classified(self) -> Result<u64, String> {
-        self.caught
+    fn totals(self) -> Result<(u64, u64), String> {
+        let overflow = || "cargo-mutants outcome counts overflowed".to_owned();
+        let executed = self
+            .caught
             .checked_add(self.missed)
             .and_then(|count| count.checked_add(self.timeout))
-            .and_then(|count| count.checked_add(self.unviable))
-            .ok_or_else(|| "cargo-mutants outcome counts overflowed".to_owned())
-    }
-
-    fn executed(self) -> Result<u64, String> {
-        self.caught
-            .checked_add(self.missed)
-            .and_then(|count| count.checked_add(self.timeout))
-            .ok_or_else(|| "cargo-mutants executed counts overflowed".to_owned())
+            .ok_or_else(overflow)?;
+        let classified = executed.checked_add(self.unviable).ok_or_else(overflow)?;
+        Ok((executed, classified))
     }
 
     fn increment(&mut self, summary: &str) -> Result<(), String> {
@@ -129,7 +125,8 @@ fn verify_report(mode: ReportMode, report_directory: &Path) -> Result<(u64, u64)
         timeout: report.timeout,
         unviable: report.unviable,
     };
-    if reported.classified()? != report.total_mutants {
+    let (executed, classified) = reported.totals()?;
+    if classified != report.total_mutants {
         return Err("cargo-mutants outcome counts do not equal total_mutants".to_owned());
     }
 
@@ -139,7 +136,6 @@ fn verify_report(mode: ReportMode, report_directory: &Path) -> Result<(u64, u64)
     }
     verify_outcome_lists(report_directory, reported)?;
 
-    let executed = reported.executed()?;
     if matches!(mode, ReportMode::Full) && executed == 0 {
         return Err("full mutation testing must execute at least one mutant".to_owned());
     }
@@ -457,7 +453,7 @@ fn report_document(counts: Counts) -> Result<String, String> {
             }));
         }
     }
-    let total_mutants = counts.classified()?;
+    let (_, total_mutants) = counts.totals()?;
     serde_json::to_string_pretty(&json!({
         "outcomes": outcomes,
         "total_mutants": total_mutants,

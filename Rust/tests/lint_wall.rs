@@ -186,7 +186,7 @@ fn lint_command(tasks: &Table) -> Result<Vec<String>, String> {
     }
     if let Some(flag) = command
         .iter()
-        .skip_while(|argument| *argument != "--")
+        .skip(cargo_arguments_end)
         .find(|argument| lowers_lints(argument))
     {
         return Err(format!(
@@ -247,13 +247,18 @@ fn flag_variable_violations(
                 || upper.strip_prefix("CARGO_").is_some_and(|rest| {
                     rest.ends_with("_RUSTFLAGS") || rest.ends_with("_RUSTDOCFLAGS")
                 });
+            if !reads_flags {
+                return None;
+            }
             let value = value.to_string_lossy();
             let flags: Vec<&str> = if upper.starts_with("CARGO_ENCODED_") {
                 value.split('\u{1f}').collect()
             } else {
                 value.split_whitespace().collect()
             };
-            (reads_flags && flags.iter().any(|flag| lowers_lints(flag)))
+            flags
+                .iter()
+                .any(|flag| lowers_lints(flag))
                 .then(|| format!("{name}={}", flags.join(" ")))
         })
         .collect()
@@ -297,12 +302,18 @@ const CLIPPY_ENV_OVERRIDES: [(&str, &str); 2] = [
 /// includes, and each `[env]` entry that replaces part of the gate's Clippy
 /// setup. A missing optional include is skipped; Cargo fails on any other
 /// missing include, and so does this check.
-fn config_violations(path: &Path, visited: &mut BTreeSet<PathBuf>, violations: &mut Vec<String>) {
-    let Ok(canonical) = fs::canonicalize(path) else {
+fn config_violations(
+    path: &Path,
+    visited: &mut BTreeSet<(PathBuf, PathBuf)>,
+    violations: &mut Vec<String>,
+) {
+    // Includes resolve beside the link, including a bare file name in the current directory.
+    let directory = path.with_file_name(".");
+    let (Ok(canonical), Ok(directory)) = (path.canonicalize(), directory.canonicalize()) else {
         violations.push(format!("{} cannot be resolved", path.display()));
         return;
     };
-    if !visited.insert(canonical) {
+    if !visited.insert((canonical, directory)) {
         return;
     }
     let config: Table = match fs::read_to_string(path)
@@ -348,10 +359,10 @@ fn config_violations(path: &Path, visited: &mut BTreeSet<PathBuf>, violations: &
             .as_str()
             .or_else(|| include.get("path").and_then(Value::as_str));
         let optional = include.get("optional").and_then(Value::as_bool) == Some(true);
-        let (Some(relative), Some(directory)) = (relative, path.parent()) else {
+        let Some(relative) = relative else {
             continue;
         };
-        let target = directory.join(relative);
+        let target = path.with_file_name(relative);
         if target.is_file() {
             config_violations(&target, visited, violations);
         } else if !optional {
@@ -610,14 +621,19 @@ fn reports_cargo_configuration_that_lowers_lints_through_includes() {
 fn resolves_includes_beside_a_symlinked_configuration() {
     let root = fixture_directory("symlink").expect("create the fixture");
     let cargo = root.join(".cargo");
+    let project = root.join("project");
+    let local = project.join(".cargo");
     let dotfiles = root.join("dotfiles");
-    for directory in [&cargo, &dotfiles] {
+    for directory in [&cargo, &local, &dotfiles] {
         fs::create_dir_all(directory).expect("create the directory");
     }
     fs::write(dotfiles.join("cargo.toml"), "include = [\"extra.toml\"]\n")
         .expect("write the linked configuration");
-    std::os::unix::fs::symlink(dotfiles.join("cargo.toml"), cargo.join("config.toml"))
-        .expect("link the configuration");
+    for directory in [&local, &cargo] {
+        std::os::unix::fs::symlink(dotfiles.join("cargo.toml"), directory.join("config.toml"))
+            .expect("link the configuration");
+    }
+    fs::write(local.join("extra.toml"), "").expect("write the local configuration");
     fs::write(
         cargo.join("extra.toml"),
         "[build]\nrustflags = [\"-Aclippy::expect_used\"]\n",
@@ -625,8 +641,9 @@ fn resolves_includes_beside_a_symlinked_configuration() {
     .expect("write extra.toml");
 
     let mut violations = Vec::new();
-    for path in cargo_config_files(&root, None) {
-        config_violations(&path, &mut BTreeSet::new(), &mut violations);
+    let mut visited = BTreeSet::new();
+    for path in cargo_config_files(&project, None) {
+        config_violations(&path, &mut visited, &mut violations);
     }
     assert!(
         violations.contains(&format!(

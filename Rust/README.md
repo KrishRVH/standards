@@ -107,8 +107,8 @@ too, such as `clippy::all` for `clippy::default`. rustc applies an expectation
 under a lint's former name to the current lint and reports the rename through
 `renamed_and_removed_lints`, so an expectation of that lint would hide a name
 the scanner's lists do not match. Companion tests fail when
-the pinned toolchain's lint groups no longer match the scanner's list, when the
-toolchain stops silently accepting an alias, and when the lints
+the pinned toolchain's lint groups differ from the scanner's list, when the
+toolchain diagnoses a listed silent alias, and when the lints
 `[workspace.lints.clippy]` denies by name differ from the scanner's panic,
 non-panic, and allow-attribute lists, so a newly denied lint must be classified.
 
@@ -126,9 +126,9 @@ an outer `#[expect]` on the item; in test
 code, it rejects them for `clippy::arithmetic_side_effects`. A disallowed type
 named in an `impl` or `trait` header has no narrower expectation site than the
 block, so wrap it in a newtype whose definition carries the expectation.
-Outside test
-code, it also rejects calls to `assert!`, `assert_eq!`, and `assert_ne!`,
-including calls in `macro_rules!` bodies and imports that rename them;
+Outside test code, it also rejects calls to `assert!`, `assert_eq!`, and
+`assert_ne!`, including calls in `macro_rules!` bodies and imports that
+rename them.
 `AGENTS.md` states the compile-time exception.
 
 Stable source tokenization cannot reconstruct arbitrary declarative- or
@@ -144,10 +144,13 @@ reaches inside one through a `mod` declaration is scanned too. Literal `include!
 are followed recursively regardless of extension; cycles are harmless. A source
 file that starts with a shebang line fails: rustc skips that line and the
 scanner tokenizes it, so a comment opened there would hide the lines after it.
-In-project source-file and directory symlinks are followed cycle-safely, and
-explicit Cargo lib/bin/test/example/bench and build script paths are scanned
-even without an `.rs` extension. Every resolved first-party target or included
-input must remain inside the canonical project root. Non-literal `include!`
+The scanner follows in-project file and directory symlinks without looping.
+It resolves includes beside each source path Cargo uses, even when several
+paths link to one file. A module declared in an included file resolves beside
+that file. The scanner also checks explicit Cargo lib/bin/test/example/bench
+and build script paths even without an `.rs` extension. Every resolved
+first-party target or included input must remain inside the canonical
+project root. Non-literal `include!`
 expressions and custom `#[path]` modules fail because the scanner cannot prove
 their compiler inputs.
 

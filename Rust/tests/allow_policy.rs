@@ -14,6 +14,7 @@ use std::str::FromStr;
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use serde::Deserialize;
+use syn::ext::IdentExt;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{Expr, Lit, Meta, Token};
@@ -150,9 +151,8 @@ struct CargoTarget {
 
 #[derive(Default)]
 struct CargoWorkspaceInputs {
-    enumeration_roots: BTreeSet<PathBuf>,
+    source_directories: BTreeSet<PathBuf>,
     package_roots: BTreeSet<PathBuf>,
-    target_sources: Vec<PathBuf>,
     non_test_crate_roots: BTreeSet<PathBuf>,
     test_crate_roots: BTreeSet<PathBuf>,
 }
@@ -245,12 +245,22 @@ struct Attribute {
     end: usize,
 }
 
+/// Canonical paths bound cycles. A shared source can resolve both `include!`
+/// and child modules differently at each symlink.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct ModuleVisit {
+    file: PathBuf,
+    include_directory: PathBuf,
+    child_directory: Option<PathBuf>,
+    context: CodeContext,
+    module_scope: bool,
+}
+
 /// Findings that need the module tree to tell test code apart, by file and
 /// source line.
 #[derive(Default)]
 struct ModuleFindings {
-    /// Each walked file with its context.
-    visited: BTreeSet<(PathBuf, CodeContext)>,
+    visited: BTreeSet<ModuleVisit>,
     /// The file of each `mod name;` declaration, at the path the walk found
     /// it.
     module_files: BTreeSet<PathBuf>,
@@ -278,13 +288,13 @@ fn allow_violation_lines(tokens: &TokenStream) -> Vec<usize> {
         let Some(attribute) = attribute_at(&token_trees, index) else {
             continue;
         };
-        let attribute_tokens: Vec<_> = attribute.tokens.clone().into_iter().collect();
+        let mut tokens = attribute.tokens.clone().into_iter();
         let fixed_doc_value = matches!(
-            attribute_tokens.as_slice(),
-            [TokenTree::Ident(name), TokenTree::Punct(equals), ..]
-                if ident_is_name(name, "doc") && equals.as_char() == '='
+            (tokens.next(), tokens.next()),
+            (Some(TokenTree::Ident(name)), Some(TokenTree::Punct(equals)))
+                if ident_is_name(&name, "doc") && equals.as_char() == '='
         );
-        if (contains_macro_metavariable(&attribute.tokens) && !fixed_doc_value)
+        if (!fixed_doc_value && contains_macro_metavariable(&attribute.tokens))
             || attribute.meta.is_some_and(|meta| {
                 meta_contains(&meta, |meta| {
                     lowers_lint_levels(meta) || is_broad_expectation(meta) || has_blank_reason(meta)
@@ -362,8 +372,7 @@ fn literal_include_reference(arguments: &proc_macro2::Group) -> SourceReference 
 }
 
 fn ident_is_name(identifier: &proc_macro2::Ident, expected: &str) -> bool {
-    let identifier = identifier.to_string();
-    identifier.strip_prefix("r#").unwrap_or(&identifier) == expected
+    identifier.unraw() == expected
 }
 
 /// Matches an attribute directly or nested at any depth in `cfg_attr`.
@@ -467,13 +476,7 @@ fn reason_text(argument: &Meta) -> Option<String> {
 fn path_name(path: &syn::Path) -> String {
     path.segments
         .iter()
-        .map(|segment| {
-            let identifier = segment.ident.to_string();
-            identifier
-                .strip_prefix("r#")
-                .unwrap_or(&identifier)
-                .to_owned()
-        })
+        .map(|segment| segment.ident.unraw().to_string())
         .collect::<Vec<_>>()
         .join("::")
 }
@@ -640,10 +643,13 @@ fn walk_module_file(
     module_scope: bool,
     findings: &mut ModuleFindings,
 ) -> io::Result<()> {
-    if !findings
-        .visited
-        .insert((fs::canonicalize(&source.path)?, context))
-    {
+    if !findings.visited.insert(ModuleVisit {
+        file: fs::canonicalize(&source.path)?,
+        include_directory: source.path.with_file_name(".").canonicalize()?,
+        child_directory: source.child_directory.canonicalize().ok(),
+        context,
+        module_scope,
+    }) {
         return Ok(());
     }
     // scan_source_file reports a file that does not tokenize.
@@ -938,11 +944,15 @@ impl TokenLevel<'_> {
             && let SourceReference::LiteralInclude(relative) = literal_include_reference(arguments)
             && let Some(directory) = self.source.path.parent()
         {
-            let included = ModuleSource {
-                path: directory.join(relative),
-                child_directory: self.source.child_directory.clone(),
-            };
-            if included.path.is_file() {
+            let path = directory.join(relative);
+            if path.is_file()
+                && let Some(parent) = path.parent()
+            {
+                // A literal include resets module lookup to the included file's directory.
+                let included = ModuleSource {
+                    child_directory: parent.to_path_buf(),
+                    path,
+                };
                 walk_module_file(&included, self.here(), self.module_scope, findings)?;
             }
         }
@@ -997,7 +1007,7 @@ impl TokenLevel<'_> {
         // walk cannot find.
         let after = |offset: usize| index.saturating_add(offset);
         let (name, body_index) = match (self.trees.get(after(1)), self.trees.get(after(2))) {
-            (Some(TokenTree::Ident(name)), _) => (name.to_string(), after(2)),
+            (Some(TokenTree::Ident(name)), _) => (name.unraw().to_string(), after(2)),
             (Some(TokenTree::Punct(dollar)), Some(TokenTree::Ident(name)))
                 if dollar.as_char() == '$' =>
             {
@@ -1005,8 +1015,7 @@ impl TokenLevel<'_> {
             },
             _ => return Ok(0),
         };
-        let name = name.strip_prefix("r#").unwrap_or(&name);
-        let child_directory = self.source.child_directory.join(name);
+        let child_directory = self.source.child_directory.join(&name);
         match self.trees.get(body_index) {
             Some(TokenTree::Group(body)) if body.delimiter() == Delimiter::Brace => {
                 let inline = ModuleSource {
@@ -1020,7 +1029,7 @@ impl TokenLevel<'_> {
             Some(TokenTree::Punct(semicolon)) if semicolon.as_char() == ';' => {
                 // The source-reference check rejects a `path` attribute.
                 if !attributes.custom_path {
-                    self.module_file(name, self.line(index), child_directory, context, findings)?;
+                    self.module_file(&name, self.line(index), child_directory, context, findings)?;
                 }
                 Ok(body_index.saturating_sub(index).saturating_sub(1))
             },
@@ -1038,14 +1047,14 @@ impl TokenLevel<'_> {
         context: CodeContext,
         findings: &mut ModuleFindings,
     ) -> io::Result<()> {
-        let files: Vec<PathBuf> = [
+        let mut files = [
             self.source.child_directory.join(format!("{name}.rs")),
             child_directory.join("mod.rs"),
         ]
         .into_iter()
         .filter(|path| path.is_file())
-        .collect();
-        if files.is_empty() {
+        .peekable();
+        if files.peek().is_none() {
             record(&mut findings.unresolved_modules, &self.source.path, line);
         }
         for path in files {
@@ -1180,9 +1189,8 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
     let mut visited_directories = BTreeSet::new();
     let mut violations = Vec::new();
     let CargoWorkspaceInputs {
-        enumeration_roots,
+        source_directories,
         mut package_roots,
-        target_sources,
         non_test_crate_roots,
         test_crate_roots,
     } = cargo_workspace_inputs(root, &canonical_root, &mut violations);
@@ -1196,7 +1204,7 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
         &mut manifests,
         &mut violations,
     )?;
-    for enumeration_root in enumeration_roots {
+    for enumeration_root in source_directories {
         if enumeration_root != canonical_root {
             collect_source_root_files(
                 &enumeration_root,
@@ -1209,7 +1217,7 @@ fn project_policy_violations(root: &Path) -> io::Result<Vec<String>> {
             )?;
         }
     }
-    source_files.extend(target_sources);
+    source_files.extend(non_test_crate_roots.union(&test_crate_roots).cloned());
     manifests.sort();
     for manifest in manifests {
         source_files.extend(cargo_target_source_paths(
@@ -1373,13 +1381,13 @@ fn cargo_workspace_inputs(
     };
     let packages_by_id: BTreeMap<_, _> = metadata
         .packages
-        .into_iter()
-        .map(|package| (package.id.clone(), package))
+        .iter()
+        .map(|package| (package.id.as_str(), package))
         .collect();
 
     let mut inputs = CargoWorkspaceInputs::default();
     for member_id in metadata.workspace_members {
-        let Some(package) = packages_by_id.get(&member_id) else {
+        let Some(package) = packages_by_id.get(member_id.as_str()) else {
             violations.push(format!(
                 "locked Cargo metadata workspace member {member_id:?} has no matching package"
             ));
@@ -1422,7 +1430,7 @@ fn cargo_workspace_inputs(
             )),
         }
         inputs.package_roots.insert(package_root.to_path_buf());
-        inputs.enumeration_roots.insert(package_root.to_path_buf());
+        inputs.source_directories.insert(package_root.to_path_buf());
         for target in &package.targets {
             let non_test = target.kind.iter().any(|kind| kind != TEST_TARGET_KIND);
             // Clippy reads the path Cargo passes it, so the path counts as
@@ -1441,14 +1449,13 @@ fn cargo_workspace_inputs(
                 violations,
             ) {
                 if let Some(parent) = source.parent() {
-                    inputs.enumeration_roots.insert(parent.to_path_buf());
+                    inputs.source_directories.insert(parent.to_path_buf());
                 }
                 if non_test {
-                    inputs.non_test_crate_roots.insert(source);
+                    inputs.non_test_crate_roots.insert(target.src_path.clone());
                 } else {
-                    inputs.test_crate_roots.insert(source);
+                    inputs.test_crate_roots.insert(target.src_path.clone());
                 }
-                inputs.target_sources.push(target.src_path.clone());
             }
         }
     }
@@ -2704,6 +2711,23 @@ fn ignores_attribute_text_in_comments_and_literals() {
 }
 
 #[test]
+fn resolves_modules_beside_the_included_file() -> io::Result<()> {
+    let violations = fixture_violations(
+        "included-module",
+        &[
+            ("src/lib.rs", r#"include!("sub/definition.inc");"#),
+            ("src/sub/definition.inc", "mod child;"),
+            ("src/child.rs", ""),
+            ("src/sub/child.rs", "fn check() { assert!(true); }"),
+        ],
+    )?;
+    assert_eq!(violations.len(), 1, "unexpected violations: {violations:?}");
+    assert!(violations[0].contains("sub/child.rs"));
+    assert!(violations[0].contains("outside test code"));
+    Ok(())
+}
+
+#[test]
 fn follows_literal_includes_cycle_safely() {
     let root = policy_fixture_root("literal-include").expect("fixture root should be creatable");
     fs::write(root.join("lib.rs"), "include!(\"payload.inc\");")
@@ -2796,6 +2820,31 @@ fn follows_all_cargo_custom_target_source_paths() {
 
 #[cfg(unix)]
 #[test]
+fn follows_child_modules_beside_each_symlinked_module() -> io::Result<()> {
+    let name = "symlink-module-context";
+    let root = policy_fixture_root(name)?;
+    fs::create_dir(root.join("src"))?;
+    for module in ["first.rs", "second.rs"] {
+        std::os::unix::fs::symlink("shared.inc", root.join("src").join(module))?;
+    }
+    let violations = fixture_violations_in(
+        &root,
+        name,
+        &[
+            ("src/lib.rs", "mod first; mod second;"),
+            ("src/shared.inc", "mod child;"),
+            ("src/first/child.rs", ""),
+            ("src/second/child.rs", "fn check() { assert!(true); }"),
+        ],
+    )?;
+    assert_eq!(violations.len(), 1, "unexpected violations: {violations:?}");
+    assert!(violations[0].contains("second/child.rs"));
+    assert!(violations[0].contains("outside test code"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
 fn follows_includes_relative_to_each_symlinked_cargo_target() {
     use std::os::unix::fs::symlink;
 
@@ -2864,6 +2913,16 @@ fn follows_includes_relative_to_each_symlinked_cargo_target() {
     let violations = project_policy_violations(&root).expect("fixture should be readable");
     assert_eq!(violations.len(), 1, "unexpected violations: {violations:?}");
     assert!(violations[0].contains("second/payload.inc"));
+
+    fs::write(
+        root.join("second/payload.inc"),
+        "fn main() { assert!(true); }",
+    )
+    .expect("included assertion should be writable");
+    let violations = project_policy_violations(&root).expect("fixture should be readable");
+    assert_eq!(violations.len(), 1, "unexpected violations: {violations:?}");
+    assert!(violations[0].contains("second/payload.inc"));
+    assert!(violations[0].contains("outside test code"));
 
     fs::write(root.join("second/payload.inc"), "fn main() {}")
         .expect("clean included source should be writable");
