@@ -78,20 +78,39 @@ test('rejects duplicate endpoint IDs at the external boundary', async () => {
   }
 });
 
-test('rejects endpoint collections above the fixed resource limit', async () => {
-  const exit = await Effect.runPromiseExit(
-    decodeCheckRequest({
-      endpoints: Array.from({ length: 17 }, (_, index) => ({
-        id: `endpoint-${String(index)}`,
-        url: `https://example.com/${String(index)}`,
-      })),
-    }),
-  );
+test('rejects an oversized batch before reading any endpoint URL', async () => {
+  let reads = 0;
+  const endpoints = Array.from({ length: 17 }, (_, index) => ({
+    id: `endpoint-${String(index)}`,
+    get url() {
+      reads += 1;
 
-  expect(Exit.isFailure(exit)).toBe(true);
-  if (Exit.isFailure(exit)) {
-    expect(Option.getOrThrow(Cause.findErrorOption(exit.cause))._tag).toBe('SchemaError');
-  }
+      return `https://example.com/${String(index)}`;
+    },
+  }));
+
+  const failure = await Effect.runPromise(Effect.flip(decodeCheckRequest({ endpoints })));
+  expect(failure._tag).toBe('SchemaError');
+  expect(reads).toBe(0);
+
+  const accepted = await Effect.runPromise(decodeCheckRequest({ endpoints: endpoints.slice(0, 16) }));
+  expect(accepted.endpoints).toHaveLength(16);
+});
+
+test('rejects an oversized origin list before reading its first entry', async () => {
+  const allowedOrigins = Array.from({ length: 17 }, (_, index) => `https://host-${String(index)}.example.com`);
+  let readFirst = false;
+  Object.defineProperty(allowedOrigins, '0', {
+    get() {
+      readFirst = true;
+
+      return 'https://example.com';
+    },
+  });
+
+  const failure = await Effect.runPromise(Effect.flip(decodeCheckPolicy({ ...defaultCheckPolicy, allowedOrigins })));
+  expect(failure._tag).toBe('InvalidCheckPolicy');
+  expect(readFirst).toBe(false);
 });
 
 const invalidDurationPolicies: readonly {

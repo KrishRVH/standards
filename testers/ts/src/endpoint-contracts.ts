@@ -14,8 +14,13 @@ const EndpointTargetInput = Schema.Struct({
   url: Schema.URLFromString,
 });
 
-const EndpointTargets = Schema.NonEmptyArray(EndpointTargetInput).check(
+// A length filter on NonEmptyArray runs after decoding every element.
+// Check the input array before decoding any targets or configured origins.
+export const EndpointListInput = Schema.declare<readonly unknown[]>(Array.isArray).check(
   Schema.isMaxLength(maximumEndpoints),
+);
+
+const EndpointTargets = EndpointListInput.pipe(Schema.decodeTo(Schema.NonEmptyArray(EndpointTargetInput))).check(
   Schema.makeFilter((targets) => {
     const ids = new Set(targets.map(({ id }) => id));
 

@@ -22,11 +22,16 @@ message:
 
 ```ts
 const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }));
-const Targets = Schema.NonEmptyArray(Target).check(
-  Schema.isMaxLength(16),
+const ListInput = Schema.declare<readonly unknown[]>(Array.isArray).check(Schema.isMaxLength(16));
+const Targets = ListInput.pipe(Schema.decodeTo(Schema.NonEmptyArray(Target))).check(
   Schema.makeFilter((targets) => new Set(targets.map(({ id }) => id)).size === targets.length || 'ids must be unique'),
 );
 ```
+
+A length check on `NonEmptyArray` runs after every element has decoded.
+Check the array length first when the limit protects decoding work. This
+input-only schema accepts an array of unknown values on its encoded side.
+The host still owns byte limits before parsing.
 
 `Schema.fromJsonString` composes JSON text with another Schema:
 

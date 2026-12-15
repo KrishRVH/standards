@@ -1,6 +1,6 @@
 import { Duration, Effect, Result, Schema } from 'effect';
 
-import { InvalidCheckPolicy, maximumEndpoints } from './endpoint-contracts.js';
+import { EndpointListInput, InvalidCheckPolicy, maximumEndpoints } from './endpoint-contracts.js';
 
 const maximumPolicyMilliseconds = 3_600_000;
 const maximumRetries = 5;
@@ -9,7 +9,7 @@ const PolicyMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 1, maxim
 const RetryDelayMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maximumPolicyMilliseconds }));
 
 const CheckPolicyInput = Schema.Struct({
-  allowedOrigins: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(maximumEndpoints)),
+  allowedOrigins: EndpointListInput.pipe(Schema.decodeTo(Schema.NonEmptyArray(Schema.String))),
   attemptTimeoutMilliseconds: PolicyMilliseconds,
   concurrency: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maximumEndpoints })),
   retries: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maximumRetries })),

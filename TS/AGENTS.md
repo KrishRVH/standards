@@ -88,7 +88,9 @@ indirection that exceed their documented analysis.
   needs the same reasoned lint exception.
 - Read [testing and diagnostics](docs/effect/testing-and-diagnostics.md) before
   adding Effect suppressions or changing a diagnostic. Inspect each quick fix
-  and verify its semantics.
+  and verify its semantics. For `runEffectInsideEffect`, use `yield*` when
+  the caller owns the work. `Effect.runSyncWith` restores services but runs
+  outside parent supervision and can turn a typed failure into a defect.
 - A behavior change needs a test that fails without it. Trust boundaries get
   properties imported from `fast-check` directly; preserve discovered
   counterexamples as deterministic example tests.
