@@ -4,9 +4,8 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ROOT = dirname(import.meta.dirname);
 const MUTATION_PROFILE_PATHS = {
   csharp: [
     '.github/CODEOWNERS',
@@ -75,19 +74,6 @@ function jactionlintErrors(document, description) {
   ];
 }
 
-function parseWorkflow(document, description) {
-  try {
-    const workflow = Bun.YAML.parse(document);
-    if (!isRecord(workflow)) {
-      return { errors: [`${description} must contain a YAML mapping`], workflow: undefined };
-    }
-    return { errors: [], workflow };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return { errors: [`${description} contains invalid YAML: ${reason}`], workflow: undefined };
-  }
-}
-
 function collectSteps(steps, location, errors) {
   const collected = [];
   // A YAML alias can reuse a parallel group or nest one inside itself, so each
@@ -134,79 +120,44 @@ function workflowJobs(workflow, description) {
   return { errors, jobs };
 }
 
-function isNormalizedLocalReference(target) {
-  const prefix = target.startsWith('$/') ? '$/' : target.startsWith('./') ? './' : undefined;
-  if (prefix === undefined) {
-    return false;
-  }
-  const repositoryPath = target.slice(prefix.length);
+function isRepositoryPath(path) {
   return (
-    repositoryPath !== '' &&
-    !/[@\\\s]/u.test(repositoryPath) &&
-    repositoryPath
-      .split('/')
-      .every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+    !/[@\\\s]/u.test(path) &&
+    path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
   );
 }
 
 function isNormalizedDockerImage(image) {
-  const segments = image.split('/');
-  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
-    return false;
-  }
-
-  const lastIndex = segments.length - 1;
-  const lastSegment = segments[lastIndex];
-  const tagSeparator = lastSegment.indexOf(':');
-  if (tagSeparator !== -1) {
-    if (tagSeparator !== lastSegment.lastIndexOf(':')) {
+  return image.split('/').every((segment, index, parts) => {
+    const [name, suffix, extra] = segment.split(':');
+    if (extra !== undefined || !DOCKER_NAME_COMPONENT.test(name)) {
       return false;
     }
-    const tag = lastSegment.slice(tagSeparator + 1);
-    if (!DOCKER_TAG.test(tag)) {
-      return false;
+    if (suffix === undefined) {
+      return true;
     }
-    segments[lastIndex] = lastSegment.slice(0, tagSeparator);
-  }
-
-  const firstSegment = segments[0];
-  if (firstSegment.includes(':')) {
-    if (segments.length === 1 || firstSegment.indexOf(':') !== firstSegment.lastIndexOf(':')) {
-      return false;
-    }
-    const [registry, port] = firstSegment.split(':');
-    if (!/^\d+$/u.test(port)) {
-      return false;
-    }
-    segments[0] = registry;
-  }
-  return segments.every((segment) => DOCKER_NAME_COMPONENT.test(segment));
+    // A single component can have a tag. A registry port needs a following path.
+    return index === parts.length - 1
+      ? DOCKER_TAG.test(suffix)
+      : index === 0 && /^\d+$/u.test(suffix);
+  });
 }
 
 function isImmutableActionReference(target) {
-  if (target.startsWith('./') || target.startsWith('$')) {
-    return isNormalizedLocalReference(target);
+  if (target.startsWith('./') || target.startsWith('$/')) {
+    return isRepositoryPath(target.slice(2));
   }
   if (target.startsWith('docker://')) {
     const match = IMMUTABLE_DOCKER_ACTION.exec(target);
     return match !== null && isNormalizedDockerImage(match[1]);
   }
 
-  const separator = target.lastIndexOf('@');
-  const actionPath = target.slice(0, separator);
-  const commit = target.slice(separator + 1);
-  const pathSegments = actionPath.split('/');
+  const [path, commit, extra] = target.split('@');
   return (
-    separator > 0 &&
-    pathSegments.length >= 2 &&
-    pathSegments.every(
-      (segment) =>
-        segment !== '' &&
-        segment !== '.' &&
-        segment !== '..' &&
-        !segment.includes('@') &&
-        !/[\\\s]/u.test(segment),
-    ) &&
+    !path.startsWith('$') &&
+    path.includes('/') &&
+    isRepositoryPath(path) &&
+    extra === undefined &&
     FULL_COMMIT_SHA.test(commit)
   );
 }
@@ -301,13 +252,19 @@ function gateContractErrors(workflow, description) {
 }
 
 function workflowStructureErrors(document, description) {
-  const parsed = parseWorkflow(document, description);
-  if (parsed.workflow === undefined) {
-    return parsed.errors;
+  let workflow;
+  try {
+    workflow = Bun.YAML.parse(document);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return [`${description} contains invalid YAML: ${reason}`];
+  }
+  if (!isRecord(workflow)) {
+    return [`${description} must contain a YAML mapping`];
   }
   return [
-    ...automaticRunErrors(parsed.workflow, description),
-    ...gateContractErrors(parsed.workflow, description),
+    ...automaticRunErrors(workflow, description),
+    ...gateContractErrors(workflow, description),
   ];
 }
 
@@ -323,11 +280,11 @@ function workflowContractErrors(document, description) {
 function parseCodeownerRules(document) {
   return document
     .split(/\r?\n/u)
-    .map((line) => line.split('#', 1)[0]?.trim() ?? '')
+    .map((line) => line.split('#', 1)[0].trim())
     .filter((line) => line !== '')
     .map((line) => {
       const [pattern, ...owners] = line.split(/\s+/u);
-      return { owners, pattern: pattern ?? '' };
+      return { owners, pattern };
     });
 }
 
@@ -342,7 +299,7 @@ async function effectiveCodeowners(rules, candidates) {
       stdout: 'pipe',
     });
     if (initialization.exitCode !== 0) {
-      return { error: initialization.stderr.toString().trim(), ownersByPath: new Map() };
+      return { error: initialization.stderr.toString().trim() };
     }
 
     await writeFile(join(temporaryRoot, '.gitignore'), `${rules.map(({ pattern }) => pattern).join('\n')}\n`);
@@ -355,7 +312,7 @@ async function effectiveCodeowners(rules, candidates) {
       stdout: 'pipe',
     });
     if (result.exitCode !== 0 && result.exitCode !== 1) {
-      return { error: result.stderr.toString().trim(), ownersByPath: new Map() };
+      return { error: result.stderr.toString().trim() };
     }
 
     const ownersByPath = new Map();
@@ -370,9 +327,9 @@ async function effectiveCodeowners(rules, candidates) {
         ownersByPath.set(candidate, rule.owners);
       }
     }
-    return { error: undefined, ownersByPath };
+    return { ownersByPath };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error), ownersByPath: new Map() };
+    return { error: error instanceof Error ? error.message : String(error) };
   } finally {
     await rm(temporaryRoot, { force: true, recursive: true });
   }
@@ -393,7 +350,7 @@ async function codeownerContractErrors(document, candidates, description) {
   }
 
   const effective = await effectiveCodeowners(rules, candidates);
-  if (effective.error !== undefined) {
+  if ('error' in effective) {
     errors.push(`could not exercise ${description}: ${effective.error}`);
   } else {
     for (const candidate of candidates) {
@@ -430,11 +387,11 @@ jobs:
           persist-credentials: false
       - run: mise run standards:check
 `;
-  const withStep = (workflow, step) => workflow.replace('    steps:\n', `    steps:\n${step}\n`);
-  const withAction = (workflow, reference) =>
-    withStep(workflow, `      - uses: ${JSON.stringify(reference)}`);
-  const withReusableWorkflow = (workflow, reference) =>
-    `${workflow}  contract:\n    uses: ${JSON.stringify(reference)}\n`;
+  const withStep = (step) => secureWorkflow.replace('    steps:\n', `    steps:\n${step}\n`);
+  const withAction = (reference) =>
+    withStep(`      - uses: ${JSON.stringify(reference)}`);
+  const withReusableWorkflow = (reference) =>
+    `${secureWorkflow}  contract:\n    uses: ${JSON.stringify(reference)}\n`;
   const immutable = 'immutable reference';
   const credentials = 'persist-credentials: false';
 
@@ -486,7 +443,7 @@ jobs:
     ],
     [
       '[recursive-alias]',
-      withStep(secureWorkflow, '      - parallel: &steps\n          - parallel: *steps'),
+      withStep('      - parallel: &steps\n          - parallel: *steps'),
       'accepted a recursive parallel group',
     ],
   ]) {
@@ -559,11 +516,11 @@ jobs:
       ),
       credentials,
     ],
-    ['a differently cased checkout', withAction(secureWorkflow, `Actions/Checkout@${commit}`), credentials],
+    ['a differently cased checkout', withAction(`Actions/Checkout@${commit}`), credentials],
     ['a floating action tag', secureWorkflow.replace(checkout, 'actions/checkout@v7'), immutable],
     [
       'a mutable action behind an explicit YAML key',
-      withStep(secureWorkflow, '      - ? uses\n        : jdx/mise-action@v4'),
+      withStep('      - ? uses\n        : jdx/mise-action@v4'),
       immutable,
     ],
   ]) {
@@ -581,7 +538,7 @@ jobs:
     [`docker://alpine:3.20@sha256:${digest}`, withAction],
     [`docker://registry.example.com:5000/owner/image:stable@sha256:${digest}`, withAction],
   ]) {
-    accepts(`action reference ${reference}`, place(secureWorkflow, reference), immutable);
+    accepts(`action reference ${reference}`, place(reference), immutable);
   }
   for (const reference of [
     `owner/../action@${commit}`,
@@ -627,7 +584,7 @@ jobs:
     `docker://\${{github.repository}}@sha256:${digest}`,
   ]) {
     for (const place of [withAction, withReusableWorkflow]) {
-      rejects(`action reference ${JSON.stringify(reference)}`, place(secureWorkflow, reference), immutable);
+      rejects(`action reference ${JSON.stringify(reference)}`, place(reference), immutable);
     }
   }
 
@@ -643,15 +600,14 @@ jobs:
       `      - { parallel: [ { uses: ${checkout} } ] }`,
     ],
   ]) {
-    const mutable = withStep(secureWorkflow, mutableGroup);
-    const unhardened = withStep(secureWorkflow, unhardenedGroup);
+    const mutable = withStep(mutableGroup);
+    const unhardened = withStep(unhardenedGroup);
     rejects(`a mutable action in a ${layout} parallel group`, mutable, immutable);
     accepts(`a ${layout} parallel group's pinned action as a checkout`, mutable, credentials);
     rejects(`an unhardened checkout in a ${layout} parallel group`, unhardened, credentials);
     accepts(`a ${layout} parallel group's pinned checkout as mutable`, unhardened, immutable);
   }
   const reusedGroup = withStep(
-    secureWorkflow,
     `      - parallel: &shared\n          - uses: ${checkout}\n            with:\n              ${credentials}\n      - parallel: *shared`,
   );
   accepts('a reused parallel group of pinned actions', reusedGroup, immutable);
@@ -675,12 +631,12 @@ jobs:
     ],
   ]) {
     for (const fragment of [immutable, credentials]) {
-      accepts(`a hardened checkout behind a ${spelling}`, withStep(secureWorkflow, hardened), fragment);
-      rejects(`a mutable checkout behind a ${spelling}`, withStep(secureWorkflow, mutable), fragment);
+      accepts(`a hardened checkout behind a ${spelling}`, withStep(hardened), fragment);
+      rejects(`a mutable checkout behind a ${spelling}`, withStep(mutable), fragment);
     }
   }
 
-  const blockScalarDecoy = withStep(secureWorkflow, '      - run: |\n          uses: example/action@v1');
+  const blockScalarDecoy = withStep('      - run: |\n          uses: example/action@v1');
   if (workflowContractErrors(blockScalarDecoy, 'block-scalar fixture').length !== 0) {
     errors.push('governance parser treated block-scalar contents as workflow structure');
   }

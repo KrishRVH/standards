@@ -12,14 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def isolated_git_environment() -> dict[str, str]:
-    """Keep user-level ignore configuration out of repository contracts."""
-    environment = os.environ.copy()
-    environment["GIT_CONFIG_GLOBAL"] = os.devnull
-    environment["GIT_CONFIG_NOSYSTEM"] = "1"
-    return environment
-
-
 def check_mutation_ignore_scope() -> list[str]:
     """Prove mutmut output is ignored without hiding nested source trees."""
     errors: list[str] = []
@@ -30,6 +22,7 @@ def check_mutation_ignore_scope() -> list[str]:
         "packages/api/src/mutants/index.ts",
     )
     expected = {candidates[0]}
+    environment = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
     for ignore_path in (
         ROOT / ".gitignore",
@@ -43,7 +36,7 @@ def check_mutation_ignore_scope() -> list[str]:
                     ["git", "init", "--quiet", str(temporary_root)],
                     check=True,
                     capture_output=True,
-                    env=isolated_git_environment(),
+                    env=environment,
                     text=True,
                 )
                 shutil.copyfile(ignore_path, temporary_root / ".gitignore")
@@ -53,7 +46,7 @@ def check_mutation_ignore_scope() -> list[str]:
                     input="\n".join(candidates) + "\n",
                     capture_output=True,
                     check=False,
-                    env=isolated_git_environment(),
+                    env=environment,
                     text=True,
                 )
                 if result.returncode not in (0, 1):
@@ -78,11 +71,9 @@ def check_mutation_ignore_scope() -> list[str]:
 
 def main() -> int:
     errors = check_mutation_ignore_scope()
-    if errors:
-        for error in errors:
-            print(error, file=sys.stderr)
-        return 1
-    return 0
+    for error in errors:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
 
 
 if __name__ == "__main__":

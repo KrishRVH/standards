@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "standards.manifest.toml"
-REQUIRED_PROFILE_KEYS = {"template", "tester", "task_prefix", "task_fragment", "mirror"}
+UNIQUE_PROFILE_KEYS = ("template", "tester", "task_prefix", "task_fragment")
+REQUIRED_PROFILE_KEYS = {*UNIQUE_PROFILE_KEYS, "mirror"}
 PROFILE_KEYS = REQUIRED_PROFILE_KEYS | {"required_tester_files"}
 REQUIRED_TASK_SUFFIXES = ("fmt", "fmt:check", "lint", "test", "standards", "standards:check")
 FULL_CONFIG_MIRROR = (".gitleaks.toml",)
@@ -66,8 +67,7 @@ HYGIENE_UNTRACKED = {"README.md", "scripts/setup.sh", "scripts/check.sh"}
 
 def load_profiles() -> dict[str, dict[str, object]]:
     try:
-        with MANIFEST.open("rb") as manifest:
-            data = tomllib.load(manifest)
+        data = load_toml(MANIFEST)
     except tomllib.TOMLDecodeError as error:
         raise SystemExit(f"invalid TOML in {rel(MANIFEST)}: {error}") from None
 
@@ -110,7 +110,6 @@ def is_relative_path(value: str) -> bool:
         and value == path.as_posix()
         and not path.is_absolute()
         and ".." not in path.parts
-        and "." not in path.parts
     )
 
 
@@ -119,12 +118,7 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
     if not profiles:
         return ["standards.manifest.toml must define at least one profile"]
 
-    seen: dict[str, dict[str, str]] = {
-        "tester": {},
-        "template": {},
-        "task_prefix": {},
-        "task_fragment": {},
-    }
+    seen: dict[str, dict[str, str]] = {key: {} for key in UNIQUE_PROFILE_KEYS}
 
     for profile_id, profile in profiles.items():
         if not isinstance(profile, dict):
@@ -139,7 +133,7 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
             errors.append(f"{profile_id}: missing keys: {', '.join(sorted(missing))}")
             continue
 
-        for key in ("template", "tester", "task_prefix", "task_fragment"):
+        for key in UNIQUE_PROFILE_KEYS:
             value = profile[key]
             if not isinstance(value, str) or not value:
                 errors.append(f"{profile_id}: {key} must be a non-empty string")
@@ -151,23 +145,14 @@ def validate_profiles(profiles: dict[str, dict[str, object]]) -> list[str]:
                 errors.append(f"{profile_id}: {key} duplicates {previous}: {value}")
             seen[key][value] = profile_id
 
-        mirror = profile["mirror"]
-        if not isinstance(mirror, list):
-            errors.append(f"{profile_id}: mirror must be a list")
-            continue
-        for item in mirror:
-            if not isinstance(item, str) or not is_relative_path(item):
-                errors.append(f"{profile_id}: mirror entries must be normalized relative paths: {item!r}")
-
-        entries = profile.get("required_tester_files", [])
-        if not isinstance(entries, list):
-            errors.append(f"{profile_id}: required_tester_files must be a list")
-        else:
+        for key in ("mirror", "required_tester_files"):
+            entries = profile.get(key, [])
+            if not isinstance(entries, list):
+                errors.append(f"{profile_id}: {key} must be a list")
+                break
             for item in entries:
                 if not isinstance(item, str) or not is_relative_path(item):
-                    errors.append(
-                        f"{profile_id}: required_tester_files entries must be normalized relative paths: {item!r}"
-                    )
+                    errors.append(f"{profile_id}: {key} entries must be normalized relative paths: {item!r}")
 
     return errors
 
@@ -226,9 +211,6 @@ def check_runner_distribution_locks(profiles: dict[str, dict[str, object]]) -> l
 
 def check_task_surface(profile_id: str, task_fragment: Path, prefix: str) -> list[str]:
     errors: list[str] = []
-    if not task_fragment.is_file():
-        return [f"{profile_id}: missing task fragment {rel(task_fragment)}"]
-
     try:
         data = load_toml(task_fragment)
     except tomllib.TOMLDecodeError as error:

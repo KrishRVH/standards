@@ -1,8 +1,8 @@
 # Standards
 
-Copy only the parts your project needs. This repository is a catalog, not an
-installable package. Its templates cover formatting, linting, static analysis,
-tests, dependency hygiene, and repeatable CI gates.
+Copy the templates your project needs for formatting, linting, static
+analysis, tests, dependency hygiene, and repeatable CI gates. Your project
+owns its copies and needs no ongoing dependency on this catalog.
 
 The maintained profiles are C#, Rust, Python, TypeScript, Shell, Go, Kotlin, Swift,
 and Markdown/MDX. The secondary repository,
@@ -10,58 +10,28 @@ and Markdown/MDX. The secondary repository,
 the other profiles as a dormant catalog.
 Each catalog owns its shared tooling; changes do not synchronize between them.
 
-Each template starts strict but stays close to its ecosystem. Use it as a
-high-signal baseline. Then narrow or remove rules that do not fit the project's
-risk, lifecycle, domain, or team tolerance.
+The [shared agent guide](shared/AGENTS.md) describes how people and agents
+work together. People own intent, constraints, and acceptance. Agents use
+local documentation and tasks to implement and verify bounded changes. The
+`hygiene` task checks the tree for stale files and task references as part
+of `standards:check`.
 
-The baseline supports agent-driven delivery. The human owns product intent,
-constraints, and acceptance; agents perform bounded implementation and
-verification. A fresh agent entering a repository should discover its workflows
-and contracts locally, then report results that the project's gates verify.
-Conventional layouts, explicit side effects, and actionable failures reduce the
-human's need to supervise implementation details.
-
-A project holds only its current state. Each change removes what it makes
-obsolete, proof lives in the gate rather than in tracked reports, and every
-test defends a real failure. The shared agent guide states these rules. The
-`hygiene` task enforces their mechanical part in `standards:check`.
-
-Every tool, rule, and abstraction must remove identifiable uncertainty,
-defects, or manual work at an acceptable runtime and maintenance cost. Fast
-terminal interactions and short feedback loops are part of that contract.
-Uniform task names let an agent change projects without relearning toolchains;
-a task that adds neither a shared name nor encoded knowledge fails this test.
+Keep terminal interactions fast and feedback loops short. Every rule, tool,
+and abstraction should prevent identifiable defects or save enough work to
+justify its runtime and maintenance costs. The [mise guide](Mise/README.md)
+explains when a command earns a shared task name.
 
 ## Adoption Model
 
-Treat this repository as a source catalog. Do not copy it wholesale or keep a
-permanent dependency on it. An agent that adopts these standards must:
+Inspect the target repository's languages, tools, workflows, and release
+surfaces before copying files. Review each copied file line by line. Prune
+unrelated rules, tasks, dependencies, detectors, and guidance across the
+whole project. For example, a TypeScript-only project should remove Kotlin
+tasks and tool settings from the mise configuration.
 
-1. Inspect the target repository and identify its actual languages, tools,
-   workflows, and release surfaces.
-2. Copy the shared baseline and only the language or tooling profiles that
-   match those surfaces.
-3. Merge the relevant language-specific `AGENTS.md` fragments into the copied
-   `shared/AGENTS.md`.
-4. Review every copied file line by line. Keep each rule, pattern, task, tool,
-   dependency, detector, and instruction only when it applies to the target
-   repository.
-5. Remove unused ecosystem coverage wherever it appears. Check agent guides,
-   mise configuration and task fragments, workflows, documentation, and tool
-   configuration. This list is illustrative, not exhaustive.
-6. Adapt paths, package metadata, policies, and verification tasks to the
-   target repository, then run its copied mise gates.
-
-The finished baseline must describe the target repository, not the full
-catalog. `shared` means broadly reusable, not universally applicable. For
-example, a TypeScript-only repository must remove Kotlin tasks, outputs,
-tools, and guidance from every copied file that contains them. Apply the same
-test to every language, tool, workflow, and policy outside the target
-repository's surface. Keep cross-cutting rules such as secret scanning and Git
-guidance when they still apply. Copy the shared `.gitignore`,
-`.gitattributes`, and `.gitleaks.toml` whole: their broad ecosystem coverage
-costs nothing when unused and protects the repository when it adds an
-ecosystem.
+Keep applicable cross-cutting rules such as secret scanning and Git guidance.
+Copy the shared `.gitignore`, `.gitattributes`, and `.gitleaks.toml` whole.
+Their broad ecosystem coverage protects the project as it grows.
 
 ## What to Copy
 
@@ -72,15 +42,15 @@ ecosystem.
 - Each language or tooling folder contains one of the profiles listed below.
 - `extras/workstation/` holds optional personal workstation bootstrap scripts.
 
-The root files maintain the catalog. The small standalone projects under
-`testers/` prove each language template through the documented mise layout.
+The standalone projects under `testers/` verify each language template
+through the documented mise layout.
 Each fixture commits `.config/mise/mise.lock` for deterministic Linux tool
 resolution. `standards.manifest.toml` maps profiles to their canonical
 templates, tester fixtures, task fragments, exact mirror files, and required
 tester-only files.
 
-Root `AGENTS.md`, `.gitignore`, `.gitattributes`, and `.config/mise/` govern
-this repository; they are not project defaults. `docs/IDEAS.md` holds deferred
+Keep the root `AGENTS.md`, `.gitignore`, `.gitattributes`, and `.config/mise/`
+in the catalog. `docs/IDEAS.md` holds deferred
 catalog-wide proposals.
 
 ## Create a Project Baseline
@@ -156,10 +126,10 @@ the project uses a different layout or architectural boundary. Package
 identity, author, maintainer, copyright, license, and publication metadata must
 match the project's legal and release posture.
 
-A template is a strict seed, not a finished architecture. Begin with the
-ecosystem-native formatter, compiler or type checker, test runner, and lockfile
-policy. Keep a dependency advisory gate when the ecosystem provides a
-dependable, high-signal option. Otherwise, keep its native integrity controls
+Start with the ecosystem's formatter, compiler or type checker, test runner,
+and lockfile policy. Adjust strictness to the project's risk and lifecycle.
+Keep a dependency advisory gate when the ecosystem provides a dependable,
+high-signal option. Otherwise, keep its native integrity controls
 and choose project-specific auditing after adoption. Style-only rules,
 coverage policy, release profiles, and heavier optional analyzers can wait
 until the project has taken shape.
@@ -172,14 +142,16 @@ broadly disable rules only to get a green build.
 
 ### 5. Verify the copied baseline
 
-1. Remove language task files that do not apply.
-2. Adjust package names, namespaces, source directories, and test directories.
-3. Run `mise install`.
-4. Run `mise run standards`.
-5. Run `mise run standards:check`.
-6. Commit the resulting lockfiles. These include the mise lockfile for the
-   chosen configuration layout, such as `.config/mise/mise.lock`, and any
-   package-manager lockfiles the project uses.
+Run the copied tasks in the target project.
+
+```sh
+mise install
+mise run standards
+mise run standards:check
+```
+
+Commit the resulting mise lockfile for the chosen layout, such as
+`.config/mise/mise.lock`, and the project's package-manager lockfiles.
 
 ### Optional: set up a workstation
 

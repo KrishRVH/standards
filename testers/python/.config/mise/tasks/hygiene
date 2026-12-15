@@ -136,11 +136,11 @@ def committed_entries() -> dict[str, bool]:
             entries[path] = False
         elif os.path.lexists(path) and not through_symlink(path):
             # With core.symlinks=false, git writes a symlink as a plain file.
-            entries[path] = mode != b"120000" and regular_file(path)
+            entries[path] = mode != b"120000" and Path(path).is_file(follow_symlinks=False)
     for raw_path in run("git", "ls-files", "-z", "--others", "--exclude-standard").split(b"\0"):
         path = os.fsdecode(raw_path)
         if path and not through_symlink(path):
-            entries[path] = regular_file(path)
+            entries[path] = Path(path).is_file(follow_symlinks=False)
     return {path: regular for path, regular in sorted(entries.items()) if not path.startswith(ALLOWED_PATHS)}
 
 
@@ -148,10 +148,6 @@ def through_symlink(path: str) -> bool:
     """Whether reaching `path` passes through a symlinked directory."""
     parts = PurePosixPath(path).parts[:-1]
     return any(os.path.islink(os.path.join(*parts[: index + 1])) for index in range(len(parts)))
-
-
-def regular_file(path: str) -> bool:
-    return os.path.isfile(path) and not os.path.islink(path)
 
 
 def known_tasks() -> tuple[set[str], set[str]]:
