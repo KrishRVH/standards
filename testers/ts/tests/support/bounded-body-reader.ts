@@ -8,7 +8,7 @@ export interface BodyRequest {
   readonly signal: AbortSignal;
 }
 
-export interface BoundedBodyOptions {
+interface BoundedBodyOptions {
   readonly maximumBytes: number;
   readonly observeCleanupFailure: (diagnostic: BodyCleanupFailureDiagnostic) => void;
 }
@@ -30,7 +30,7 @@ export class BodyTooLarge extends Data.TaggedError('BodyTooLarge')<{
 
 export class BodyReadFailed extends Data.TaggedError('BodyReadFailed') {}
 
-export type BoundedBodyFailure = InvalidDeclaredContentLength | DeclaredBodyTooLarge | BodyTooLarge | BodyReadFailed;
+type BoundedBodyFailure = InvalidDeclaredContentLength | DeclaredBodyTooLarge | BodyTooLarge | BodyReadFailed;
 
 type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
 type BodyReadResult = Awaited<ReturnType<BodyReader['read']>>;

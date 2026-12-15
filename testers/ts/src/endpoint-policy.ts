@@ -8,7 +8,7 @@ const maximumRetries = 5;
 const PolicyMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maximumPolicyMilliseconds }));
 const RetryDelayMilliseconds = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maximumPolicyMilliseconds }));
 
-export const CheckPolicyInput = Schema.Struct({
+const CheckPolicyInput = Schema.Struct({
   allowedOrigins: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(maximumEndpoints)),
   attemptTimeoutMilliseconds: PolicyMilliseconds,
   concurrency: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maximumEndpoints })),
@@ -17,7 +17,7 @@ export const CheckPolicyInput = Schema.Struct({
   totalDeadlineMilliseconds: PolicyMilliseconds,
 });
 
-export type CheckPolicyInput = typeof CheckPolicyInput.Type;
+type CheckPolicyInput = typeof CheckPolicyInput.Type;
 
 export interface CheckedPolicy {
   readonly allowedOrigins: ReadonlySet<string>;
@@ -38,37 +38,35 @@ export const defaultCheckPolicy: CheckPolicyInput = {
 };
 
 function normalizeAllowedOrigin(input: string): string | undefined {
-  if (!URL.canParse(input)) {
+  const url = URL.parse(input);
+  if (url === null) {
     return undefined;
   }
 
-  const url = new URL(input);
-  const isOriginOnly = url.pathname === '/' && url.search === '' && url.hash === '';
-  const isSafeHttpsOrigin = url.protocol === 'https:' && url.username === '' && url.password === '' && isOriginOnly;
-
-  return isSafeHttpsOrigin ? url.origin : undefined;
+  // The serialized URL preserves empty query and fragment delimiters that
+  // the search and hash getters omit.
+  return url.protocol === 'https:' && url.href === `${url.origin}/` ? url.origin : undefined;
 }
 
 // This is a total plain-TypeScript calculation. Effect begins when its result
 // enters the typed failure channel below.
 function normalizePolicy(input: CheckPolicyInput): Result.Result<CheckedPolicy, string> {
-  const origins: string[] = [];
+  const origins = new Set<string>();
   for (const inputOrigin of input.allowedOrigins) {
     const origin = normalizeAllowedOrigin(inputOrigin);
     if (origin === undefined) {
       return Result.fail('allowedOrigins must contain only HTTPS origin values without credentials');
     }
 
-    origins.push(origin);
+    origins.add(origin);
   }
 
-  const uniqueOrigins = new Set(origins);
-  if (uniqueOrigins.size !== origins.length) {
+  if (origins.size !== input.allowedOrigins.length) {
     return Result.fail('allowedOrigins must be unique after normalization');
   }
 
   return Result.succeed({
-    allowedOrigins: uniqueOrigins,
+    allowedOrigins: origins,
     attemptTimeout: Duration.millis(input.attemptTimeoutMilliseconds),
     concurrency: input.concurrency,
     retries: input.retries,

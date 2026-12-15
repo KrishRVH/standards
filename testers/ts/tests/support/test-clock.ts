@@ -2,7 +2,7 @@ import { Clock, Context, Duration, Effect, Layer, Scheduler } from 'effect';
 import { TestClock } from 'effect/testing';
 
 interface ScheduledSleepsService {
-  readonly wakeTimes: Effect.Effect<readonly number[]>;
+  readonly hasScheduledSleep: (wakeTimeMillis: number) => Effect.Effect<boolean>;
 }
 
 class ScheduledSleeps extends Context.Service<ScheduledSleeps, ScheduledSleepsService>()(
@@ -32,7 +32,10 @@ export const testClockLayer: Layer.Layer<ScheduledSleeps> = Layer.effectContext(
 
       return Context.make(Clock.Clock, probedClock).pipe(
         Context.add(Scheduler.Scheduler, scheduler),
-        Context.add(ScheduledSleeps, ScheduledSleeps.of({ wakeTimes: Effect.sync(() => [...wakeTimes]) })),
+        Context.add(
+          ScheduledSleeps,
+          ScheduledSleeps.of({ hasScheduledSleep: (time) => Effect.sync(() => wakeTimes.includes(time)) }),
+        ),
       );
     }),
   ),
@@ -43,8 +46,7 @@ export const waitForScheduledSleep = (wakeTimeMillis: number): Effect.Effect<voi
   Effect.gen(function* () {
     const sleeps = yield* ScheduledSleeps;
     for (;;) {
-      const wakeTimes = yield* sleeps.wakeTimes;
-      if (wakeTimes.includes(wakeTimeMillis)) {
+      if (yield* sleeps.hasScheduledSleep(wakeTimeMillis)) {
         return;
       }
       yield* Effect.yieldNow;

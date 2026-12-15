@@ -98,17 +98,13 @@ test('one clock adjustment wakes a sleep registered after several scheduler hops
 test('timeout inside retry gives every attempt a budget and includes backoff', async () => {
   const result = await Effect.runPromise(
     Effect.gen(function* () {
-      const attempts = yield* Ref.make(0);
       const starts = yield* Ref.make<readonly number[]>([]);
       const firstAttemptStarted = yield* Deferred.make<undefined>();
       const attempt = Effect.gen(function* () {
-        const attemptNumber = yield* Ref.updateAndGet(attempts, (count) => count + 1);
         const now = yield* Clock.currentTimeMillis;
 
         yield* Ref.update(starts, (values) => [...values, now]);
-        if (attemptNumber === 1) {
-          yield* Deferred.succeed(firstAttemptStarted, undefined);
-        }
+        yield* Deferred.succeed(firstAttemptStarted, undefined);
 
         return yield* Effect.never;
       }).pipe(
@@ -131,14 +127,12 @@ test('timeout inside retry gives every attempt a budget and includes backoff', a
       yield* TestClock.adjust('4 seconds');
 
       return {
-        attempts: yield* Ref.get(attempts),
         exit: yield* Fiber.await(fiber),
         starts: yield* Ref.get(starts),
       };
     }).pipe(Effect.provide(testClockLayer)),
   );
 
-  expect(result.attempts).toBe(3);
   expect(result.starts).toEqual([0, 1_500, 3_000]);
   expect(Exit.isFailure(result.exit)).toBe(true);
   if (Exit.isFailure(result.exit)) {

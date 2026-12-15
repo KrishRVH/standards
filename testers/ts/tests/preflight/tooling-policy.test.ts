@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { Schema } from 'effect';
+
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const directiveSourceExtensions = ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'] as const;
 const applicationSourceGlob = 'src/**/*.{cts,mts,ts,tsx}';
@@ -31,8 +33,9 @@ async function runScript(
   return { code, stderr, stdout };
 }
 
-function taskSection(tasks: string, name: string): string {
-  return new RegExp(`\\[tasks\\."${name}"\\]\\n([\\s\\S]*?)(?=\\n\\[tasks|$)`, 'u').exec(tasks)?.[1] ?? '';
+async function taskConfiguration() {
+  const source = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
+  return Bun.TOML.parse(source);
 }
 
 const directiveCases: readonly {
@@ -349,6 +352,23 @@ function mutationReport(
   };
 }
 
+function malformedReports(force: boolean) {
+  const valid = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { force });
+  return {
+    malformedFile: { ...valid, files: { ...valid.files, 'src/broken.ts': { mutants: [] } } },
+    malformedMutant: {
+      ...valid,
+      files: {
+        ...valid.files,
+        'src/example.ts': {
+          ...valid.files['src/example.ts'],
+          mutants: [...valid.files['src/example.ts'].mutants, { status: 'Killed' }],
+        },
+      },
+    },
+  };
+}
+
 test('the Effect diagnostics gate fails on a warning-level diagnostic', async () => {
   const probes = [
     { value: "Effect.fail(new Error('boom'))", warns: true },
@@ -396,23 +416,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-report-'));
 
   try {
-    const validForMalformedFile = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
-    const malformedFile = {
-      ...validForMalformedFile,
-      files: { ...validForMalformedFile.files, 'src/broken.ts': { mutants: [] } },
-    };
-    const validForMalformedMutant = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
-    const malformedMutant = {
-      ...validForMalformedMutant,
-      files: {
-        ...validForMalformedMutant.files,
-        'src/example.ts': {
-          ...validForMalformedMutant.files['src/example.ts'],
-          mutants: [...validForMalformedMutant.files['src/example.ts'].mutants, { status: 'Killed' }],
-        },
-      },
-    };
-
+    const { malformedFile, malformedMutant } = malformedReports(true);
     const cases = [
       {
         accepted: true,
@@ -579,33 +583,33 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
 });
 
 test('the install age gate has no exceptions', async () => {
-  const config = await Bun.file(new URL('../../bunfig.toml', import.meta.url)).text();
+  const config = Bun.TOML.parse(await Bun.file(new URL('../../bunfig.toml', import.meta.url)).text());
 
-  expect(config).toContain('minimumReleaseAge = 259200');
-  expect(config).not.toContain('minimumReleaseAgeExcludes');
+  expect(config).toHaveProperty('install.minimumReleaseAge', 259200);
+  expect(config).not.toHaveProperty('install.minimumReleaseAgeExcludes');
 });
 
 test('the mutation task graph runs its preflight before both mutation lanes', async () => {
-  const tasks = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
-  const section = (name: string): string => taskSection(tasks, name);
-
-  expect(section('ts:install')).toContain('depends = ["ts:lock:check"]');
-  for (const check of [
-    'ts:lint',
-    'ts:type',
-    'ts:type-tests:check',
-    'ts:effect:check',
-    'ts:effect:diagnostics:check',
-    'ts:fmt:check',
-    'ts:audit',
-    'ts:knip',
-  ]) {
-    expect(section('ts:preflight')).toContain(`"${check}"`);
+  const config = await taskConfiguration();
+  expect(config).toHaveProperty('tasks.ts:install.depends', ['ts:lock:check']);
+  expect(config).toHaveProperty(
+    'tasks.ts:preflight.depends',
+    expect.arrayContaining([
+      'ts:lint',
+      'ts:type',
+      'ts:type-tests:check',
+      'ts:effect:check',
+      'ts:effect:diagnostics:check',
+      'ts:fmt:check',
+      'ts:audit',
+      'ts:knip',
+    ]),
+  );
+  expect(config).toHaveProperty('tasks.ts:preflight.run', 'bun run test');
+  for (const lane of ['ts:mutants', 'ts:mutants:diff']) {
+    expect(config).toHaveProperty(`tasks.${lane}.depends`, ['ts:preflight']);
   }
-  expect(section('ts:preflight')).toContain('run = "bun run test"');
-  expect(section('ts:mutants')).toContain('depends = ["ts:preflight"]');
-  expect(section('ts:mutants:diff')).toContain('depends = ["ts:preflight"]');
-  expect(section('ts:standards:check')).toContain('depends = ["ts:mutants"]');
+  expect(config).toHaveProperty('tasks.ts:standards:check.depends', ['ts:mutants']);
 });
 
 // Stands in for Stryker: records how the lane called it, writes the report the
@@ -626,7 +630,10 @@ const fakeStryker = [
 ].join('\n');
 
 test('each mutation lane publishes only a checked report and cleans up only after a passing run', async () => {
-  const tasks = await Bun.file(new URL('../../.config/mise/conf.d/20-ts.toml', import.meta.url)).text();
+  const lane = Schema.Struct({ run: Schema.String });
+  const { tasks } = Schema.decodeUnknownSync(
+    Schema.Struct({ tasks: Schema.Struct({ 'ts:mutants': lane, 'ts:mutants:diff': lane }) }),
+  )(await taskConfiguration());
   const accepted = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
   const rejected = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { inPlace: true });
   const cache = JSON.stringify({ ...accepted, config: { ...accepted.config, incrementalFile: 'earlier-run.json' } });
@@ -665,7 +672,7 @@ test('each mutation lane publishes only a checked report and cleans up only afte
       }
       await writeFile(path.join(directory, 'next-exit'), String(laneCase.strykerExit), 'utf8');
 
-      const body = /run = """\n([\s\S]*?)"""/u.exec(taskSection(tasks, laneCase.lane))?.[1] ?? '';
+      const body = tasks[laneCase.lane].run;
       const child = Bun.spawn(['sh', '-c', body], { cwd: directory, stderr: 'pipe', stdout: 'ignore' });
       const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
       const call: unknown = JSON.parse(await Bun.file(path.join(directory, 'stryker-call.json')).text());
@@ -716,22 +723,7 @@ test('the CI cache validator accepts only structurally usable Stryker incrementa
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-mutation-cache-'));
 
   try {
-    const validForMalformedFile = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { force: false });
-    const malformedFile = {
-      ...validForMalformedFile,
-      files: { ...validForMalformedFile.files, 'src/broken.ts': { mutants: [] } },
-    };
-    const validForMalformedMutant = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { force: false });
-    const malformedMutant = {
-      ...validForMalformedMutant,
-      files: {
-        ...validForMalformedMutant.files,
-        'src/example.ts': {
-          ...validForMalformedMutant.files['src/example.ts'],
-          mutants: [...validForMalformedMutant.files['src/example.ts'].mutants, { status: 'Killed' }],
-        },
-      },
-    };
+    const { malformedFile, malformedMutant } = malformedReports(false);
     const cases = [
       { accepted: true, name: 'valid', state: mutationReport([{ status: 'Killed' }], { force: false }) },
       { accepted: false, name: 'mixed-malformed-file', state: malformedFile },

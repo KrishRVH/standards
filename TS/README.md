@@ -252,10 +252,10 @@ are part of this profile, plus two walls with a defined reach:
 
 - State: rejects module-scope `let`, a static field that is not `readonly`,
   and assignment, update, or `delete` through a module-scope `const`, class,
-  or function, or through an import of project or package code. A host
-  object such as `process` is outside this rule, global or imported. A
-  collection method such as `set` or `push` counts as mutation only on a
-  collection the file constructs with an array literal or `new Map`, `Set`,
+  or function, or through an import of project or package code. The rule
+  exempts host globals such as `process` and imports from `node:*`, `bun`,
+  and `bun:*`. A collection method such as `set` or `push` counts as mutation
+  only on a collection the file constructs with an array literal or `new Map`, `Set`,
   `WeakMap`, `WeakSet`, or `Array`: a module-scope `const`, a property of its
   object literal, or a static field. An immutable API such as `HashMap.set`
   stays legal. Mutation through an alias, a helper, `Object.assign`, a

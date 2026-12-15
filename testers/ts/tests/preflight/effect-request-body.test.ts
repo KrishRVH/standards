@@ -11,12 +11,7 @@ import {
   readBoundedBody,
 } from '../support/bounded-body-reader.js';
 
-const ignoreCleanupFailure = (_diagnostic: BodyCleanupFailureDiagnostic): void => undefined;
-
-const makeOptions = (
-  maximumBytes: number,
-  observeCleanupFailure: (diagnostic: BodyCleanupFailureDiagnostic) => void = ignoreCleanupFailure,
-) => ({ maximumBytes, observeCleanupFailure });
+const bodyOptions = { maximumBytes: 3, observeCleanupFailure: () => undefined };
 
 const makeBodyRequest = (
   body: ReadableStream<Uint8Array> | null,
@@ -50,7 +45,7 @@ test('a successful bounded body read returns the bytes and releases stream owner
     },
   });
 
-  const bytes = await Effect.runPromise(readBoundedBody(makeBodyRequest(body), makeOptions(3)));
+  const bytes = await Effect.runPromise(readBoundedBody(makeBodyRequest(body), bodyOptions));
 
   expect(Array.from(bytes)).toEqual([1, 2, 3]);
   expect(body.locked).toBe(false);
@@ -73,9 +68,7 @@ test('a declared oversize body is rejected before acquiring its stream reader', 
     },
   });
 
-  const exit = await Effect.runPromiseExit(
-    readBoundedBody(makeBodyRequest(body, { contentLength: '4' }), makeOptions(3)),
-  );
+  const exit = await Effect.runPromiseExit(readBoundedBody(makeBodyRequest(body, { contentLength: '4' }), bodyOptions));
 
   expect(readerAcquisitions).toBe(0);
   expect(Exit.isFailure(exit)).toBe(true);
@@ -101,7 +94,7 @@ test('an invalid declared content length is rejected before acquiring its stream
   });
 
   const exit = await Effect.runPromiseExit(
-    readBoundedBody(makeBodyRequest(body, { contentLength: '+3' }), makeOptions(3)),
+    readBoundedBody(makeBodyRequest(body, { contentLength: '+3' }), bodyOptions),
   );
 
   expect(readerAcquisitions).toBe(0);
@@ -125,7 +118,7 @@ test('actual oversize attempts cancellation and returns the exact safe failure',
     { highWaterMark: 0 },
   );
 
-  const exit = await Effect.runPromiseExit(readBoundedBody(makeBodyRequest(body), makeOptions(3)));
+  const exit = await Effect.runPromiseExit(readBoundedBody(makeBodyRequest(body), bodyOptions));
 
   expect(cancellations).toBe(1);
   expect(body.locked).toBe(false);
@@ -142,7 +135,7 @@ test('a stream read rejection maps to BodyReadFailed without unsafe detail', asy
     },
   });
 
-  const exit = await Effect.runPromiseExit(readBoundedBody(makeBodyRequest(body), makeOptions(3)));
+  const exit = await Effect.runPromiseExit(readBoundedBody(makeBodyRequest(body), bodyOptions));
 
   expect(body.locked).toBe(false);
   expect(Exit.isFailure(exit)).toBe(true);
@@ -170,7 +163,7 @@ test('interrupting a stalled read attempts cancellation and releases ownership',
     },
     { highWaterMark: 0 },
   );
-  const fiber = Effect.runFork(readBoundedBody(makeBodyRequest(body), makeOptions(3)));
+  const fiber = Effect.runFork(readBoundedBody(makeBodyRequest(body), bodyOptions));
 
   await readStarted.promise;
   const exit = await Effect.runPromise(Fiber.interrupt(fiber).pipe(Effect.andThen(Fiber.await(fiber))));
@@ -198,12 +191,7 @@ test('cleanup rejection is observed safely without replacing the primary failure
   );
 
   const exit = await Effect.runPromiseExit(
-    readBoundedBody(
-      makeBodyRequest(body),
-      makeOptions(3, (diagnostic) => {
-        cleanupObserved.resolve(diagnostic);
-      }),
-    ),
+    readBoundedBody(makeBodyRequest(body), { ...bodyOptions, observeCleanupFailure: cleanupObserved.resolve }),
   );
   const cleanupDiagnostic = await cleanupObserved.promise;
 
@@ -235,7 +223,7 @@ test('a stalled cancellation uses the explicit zero-wait cleanup policy', async 
     },
     { highWaterMark: 0 },
   );
-  const fiber = Effect.runFork(readBoundedBody(makeBodyRequest(body), makeOptions(3)));
+  const fiber = Effect.runFork(readBoundedBody(makeBodyRequest(body), bodyOptions));
 
   await cancellationStarted.promise;
   const completed = fiber.pollUnsafe();
@@ -267,7 +255,7 @@ test('request abort remains interruption rather than an ordinary body failure', 
     { highWaterMark: 0 },
   );
   const fiber = Effect.runFork(
-    readBoundedBody(makeBodyRequest(body, { signal: requestController.signal }), makeOptions(3)),
+    readBoundedBody(makeBodyRequest(body, { signal: requestController.signal }), bodyOptions),
   );
 
   await readStarted.promise;

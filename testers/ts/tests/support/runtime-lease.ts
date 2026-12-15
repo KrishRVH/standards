@@ -3,7 +3,7 @@ interface RuntimeLease<A> {
   readonly release: () => void;
 }
 
-export interface RuntimeLeaseOwner<A> {
+interface RuntimeLeaseOwner<A> {
   readonly retain: () => RuntimeLease<A>;
   readonly shutdown: () => Promise<void>;
 }

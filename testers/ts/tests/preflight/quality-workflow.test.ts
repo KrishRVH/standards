@@ -6,5 +6,9 @@ import { readFile } from 'node:fs/promises';
 test('the template quality workflow installs locked dependencies explicitly', async () => {
   const workflow = await readFile(new URL('../../.github/workflows/quality.yml', import.meta.url), 'utf8');
 
-  expect(workflow).toContain('run: mise run ts:install');
+  const install: unknown = expect.stringMatching(/^\s*mise run ts:install\s*$/u);
+  expect(Bun.YAML.parse(workflow)).toHaveProperty(
+    'jobs.quality.steps',
+    expect.arrayContaining([expect.objectContaining({ run: install })]),
+  );
 });

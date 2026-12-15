@@ -4,6 +4,7 @@ import { cwd, exit, stderr } from 'node:process';
 
 import tseslint from 'typescript-eslint';
 
+const root = cwd();
 const sourceExtensions = new Set(['.cjs', '.cts', '.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx']);
 const ignoredDirectories = new Set(['.git', 'node_modules']);
 // Generated output sits at the project root; the same name deeper is source.
@@ -14,14 +15,14 @@ const generatedDirectories = new Set(['.stryker-tmp', 'build', 'coverage', 'dist
 const effectDirective = /@effect-diagnostics(?:-next-line)?\s(?:[a-zA-Z0-9/]+|\*):/gu;
 const effectSuppressionForm = 'use only // @effect-diagnostics-next-line <rule>:off -- <reason>';
 
-async function sourceFiles(target, isProjectRoot = false) {
+async function sourceFiles(target) {
   const entries = await readdir(target, { withFileTypes: true });
   const files = [];
 
   for (const entry of entries) {
     const entryPath = path.join(target, entry.name);
     if (entry.isDirectory()) {
-      if (!ignoredDirectories.has(entry.name) && !(isProjectRoot && generatedDirectories.has(entry.name))) {
+      if (!ignoredDirectories.has(entry.name) && !(target === root && generatedDirectories.has(entry.name))) {
         files.push(...(await sourceFiles(entryPath)));
       }
     } else if (entry.isFile() && sourceExtensions.has(path.extname(entry.name))) {
@@ -32,9 +33,9 @@ async function sourceFiles(target, isProjectRoot = false) {
   return files;
 }
 
-function directiveViolation(comment) {
-  const isLineComment = comment.startsWith('//');
-  const body = (isLineComment ? comment.slice(2) : comment.slice(2, -2)).trim();
+function directiveViolation({ type, value }) {
+  const isLineComment = type === 'Line';
+  const body = value.trim();
   const isOxlintDirective = /^oxlint-(?:disable(?:-line|-next-line)?|enable)(?=\s|$)/u.test(body);
   const isEslintDirective = isLineComment
     ? /^eslint-(?:disable(?:-line|-next-line)?|enable)(?=\s|$)/u.test(body)
@@ -65,7 +66,7 @@ function directiveViolation(comment) {
   // opens with `@ts-…` after any `/` or `*`.
   const typeDirective = isLineComment
     ? body.replace(/^\/\s*/u, '')
-    : comment.slice(comment.lastIndexOf('\n') + 1, -2).replace(/^[\s/*]*/u, '');
+    : value.slice(value.lastIndexOf('\n') + 1).replace(/^[\s/*]*/u, '');
   if (typeDirective.startsWith('@ts-')) {
     return isLineComment && /^@ts-expect-error\s+--\s+\S.*$/u.test(body)
       ? undefined
@@ -104,12 +105,11 @@ function violationsFor(source, fileName) {
   const commentBodyStarts = new Set();
 
   for (const comment of ast.comments) {
-    const text = source.slice(comment.range[0], comment.range[1]);
-    const violation = directiveViolation(text);
+    const violation = directiveViolation(comment);
     if (violation !== undefined) {
       violations.push(`${fileName}:${String(comment.loc.start.line)}: ${violation}`);
     }
-    commentBodyStarts.add(comment.range[0] + 2 + text.slice(2).search(/\S/u));
+    commentBodyStarts.add(comment.range[0] + 2 + comment.value.search(/\S/u));
   }
 
   for (const { index } of source.matchAll(effectDirective)) {
@@ -125,8 +125,8 @@ function violationsFor(source, fileName) {
 }
 
 const violations = [];
-for (const file of (await sourceFiles(cwd(), true)).sort()) {
-  violations.push(...violationsFor(await readFile(file, 'utf8'), path.relative(cwd(), file)));
+for (const file of (await sourceFiles(root)).sort()) {
+  violations.push(...violationsFor(await readFile(file, 'utf8'), path.relative(root, file)));
 }
 
 if (violations.length > 0) {

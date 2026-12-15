@@ -32,7 +32,7 @@ export interface EndpointProbeService {
   readonly head: (target: CheckedEndpointTarget) => Effect.Effect<number, EndpointProbeFailure>;
 }
 
-export type FetchLike = (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
+type FetchLike = (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
 
 function classifyResponse(response: Response): Effect.Effect<number, EndpointProbeFailure> {
   if (response.status >= 300 && response.status <= 399) {

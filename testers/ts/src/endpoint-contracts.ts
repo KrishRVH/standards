@@ -67,7 +67,7 @@ const EndpointRedirectRejectedOutcome = Schema.TaggedStruct('EndpointRedirectRej
   status: RedirectHttpStatus,
 });
 
-export const EndpointOutcome = Schema.Union([
+const EndpointOutcome = Schema.Union([
   EndpointHealthy,
   EndpointRejectedOutcome,
   EndpointUnavailable,
@@ -117,7 +117,7 @@ export type EndpointProbeFailure =
   | ProbeTransportError;
 
 export type EndpointLocalFailure = EndpointProbeFailure | EndpointNotAllowed | AttemptTimedOut;
-export type CheckFailure = Schema.SchemaError | WorkflowDeadlineExceeded | InvalidCheckPolicy;
+type CheckFailure = Schema.SchemaError | WorkflowDeadlineExceeded | InvalidCheckPolicy;
 
 type RetryDisposition = 'caller-may-retry' | 'never' | 'reconcile-first';
 

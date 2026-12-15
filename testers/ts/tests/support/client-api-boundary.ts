@@ -15,7 +15,7 @@ const WireErrorSchema = Schema.Struct({
 
 type WireError = typeof WireErrorSchema.Type;
 
-export type ProfileResponse = typeof ProfileResponseSchema.Type;
+type ProfileResponse = typeof ProfileResponseSchema.Type;
 
 export type ClientApiFailure =
   | {
@@ -61,7 +61,7 @@ export type ClientApiFailure =
       readonly retryDisposition: RetryDisposition;
     };
 
-export interface ClientRequestOptions {
+interface ClientRequestOptions {
   /** Caller guidance for an ambiguous timeout or transport failure; this does not configure automatic retry. */
   readonly callerRetryDisposition: RetryDisposition;
   readonly fetch: (signal: AbortSignal) => Promise<Response>;
@@ -90,12 +90,7 @@ const parseRetryAfterMillis = (header: string | null): number | undefined => {
     return undefined;
   }
 
-  const seconds = Number(header);
-  if (!Number.isSafeInteger(seconds)) {
-    return maximumRetryAfterMillis;
-  }
-
-  return Math.min(seconds * 1_000, maximumRetryAfterMillis);
+  return Math.min(Number(header) * 1_000, maximumRetryAfterMillis);
 };
 
 const projectWireError = (response: Response, error: WireError): ClientApiFailure => {

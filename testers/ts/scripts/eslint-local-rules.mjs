@@ -289,48 +289,33 @@ function destructuredMember(identifier, sourceCode, seenVariables) {
   return name === undefined ? undefined : { name, owner: binding.definition.node.init };
 }
 
-function destructuredMutationMethod(identifier, sourceCode, seenVariables) {
-  const member = destructuredMember(identifier, sourceCode, seenVariables);
-  if (member === undefined) {
-    return undefined;
+function isMutationMember(owner, name, sourceCode, seenVariables) {
+  if (isIntrinsic(owner, 'Object', sourceCode, new Set(seenVariables))) {
+    return objectMutationMethods.has(name);
   }
-
-  if (isIntrinsic(member.owner, 'Object', sourceCode, new Set(seenVariables))) {
-    return objectMutationMethods.has(member.name) ? member.name : undefined;
-  }
-  if (isIntrinsic(member.owner, 'Reflect', sourceCode, new Set(seenVariables))) {
-    return reflectMutationMethods.has(member.name) ? member.name : undefined;
-  }
-
-  return undefined;
+  return isIntrinsic(owner, 'Reflect', sourceCode, new Set(seenVariables)) && reflectMutationMethods.has(name);
 }
 
-function mutationMethod(node, sourceCode, seenVariables = new Set()) {
+function isMutationMethod(node, sourceCode, seenVariables = new Set()) {
   const expression = unwrapExpression(node);
   if (expression?.type === 'MemberExpression') {
-    const method = memberName(expression, sourceCode, new Set(seenVariables));
-    if (method !== undefined && isIntrinsic(expression.object, 'Object', sourceCode, new Set(seenVariables))) {
-      return objectMutationMethods.has(method) ? method : undefined;
-    }
-    if (method !== undefined && isIntrinsic(expression.object, 'Reflect', sourceCode, new Set(seenVariables))) {
-      return reflectMutationMethods.has(method) ? method : undefined;
-    }
+    const name = memberName(expression, sourceCode, new Set(seenVariables));
+    return name !== undefined && isMutationMember(expression.object, name, sourceCode, seenVariables);
+  }
+  if (expression?.type !== 'Identifier') {
+    return false;
   }
 
-  if (expression?.type === 'Identifier') {
-    const destructured = destructuredMutationMethod(expression, sourceCode, seenVariables);
-    if (destructured !== undefined) {
-      return destructured;
-    }
-    const initializer = directInitializer(expression, sourceCode, seenVariables);
-    return initializer === undefined ? undefined : mutationMethod(initializer, sourceCode, seenVariables);
+  const member = destructuredMember(expression, sourceCode, seenVariables);
+  if (member !== undefined && isMutationMember(member.owner, member.name, sourceCode, seenVariables)) {
+    return true;
   }
-
-  return undefined;
+  const initializer = directInitializer(expression, sourceCode, seenVariables);
+  return initializer !== undefined && isMutationMethod(initializer, sourceCode, seenVariables);
 }
 
 function mutationTarget(call, sourceCode) {
-  if (mutationMethod(call.callee, sourceCode) !== undefined) {
+  if (isMutationMethod(call.callee, sourceCode)) {
     return call.arguments[0];
   }
 
@@ -338,7 +323,7 @@ function mutationTarget(call, sourceCode) {
   if (
     callee?.type === 'MemberExpression' &&
     memberName(callee, sourceCode) === 'call' &&
-    mutationMethod(callee.object, sourceCode) !== undefined
+    isMutationMethod(callee.object, sourceCode)
   ) {
     return call.arguments[1];
   }

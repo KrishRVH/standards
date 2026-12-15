@@ -2,53 +2,26 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { Schema } from 'effect';
+
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const oxlint = fileURLToPath(new URL('../../node_modules/.bin/oxlint', import.meta.url));
 
-export interface LintMessage {
+interface LintMessage {
   readonly message: string;
   readonly ruleId: string;
   readonly severity: 'error' | 'warning';
 }
 
-interface OxlintDiagnostic {
-  readonly code: string;
-  readonly filename: string;
-  readonly message: string;
-  readonly severity: 'error' | 'warning';
-}
+const OxlintDiagnostic = Schema.Struct({
+  code: Schema.String,
+  filename: Schema.String,
+  message: Schema.String,
+  severity: Schema.Literals(['error', 'warning']),
+});
+type OxlintDiagnostic = typeof OxlintDiagnostic.Type;
 
-interface OxlintReport {
-  readonly diagnostics: readonly OxlintDiagnostic[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isDiagnostic(value: unknown): value is OxlintDiagnostic {
-  return (
-    isRecord(value) &&
-    typeof value['code'] === 'string' &&
-    typeof value['filename'] === 'string' &&
-    typeof value['message'] === 'string' &&
-    (value['severity'] === 'error' || value['severity'] === 'warning')
-  );
-}
-
-function parseReport(output: string): OxlintReport {
-  const value: unknown = JSON.parse(output);
-  if (!isRecord(value)) {
-    throw new Error('Oxlint returned an invalid JSON report.');
-  }
-
-  const diagnostics = value['diagnostics'];
-  if (!Array.isArray(diagnostics) || !diagnostics.every(isDiagnostic)) {
-    throw new Error('Oxlint returned an invalid JSON report.');
-  }
-
-  return { diagnostics };
-}
+const isReport = Schema.is(Schema.Struct({ diagnostics: Schema.Array(OxlintDiagnostic) }));
 
 function normalizedRuleId(code: string): string {
   const match = /^(?<plugin>[^()]+)\((?<rule>[^)]+)\)$/u.exec(code);
@@ -102,7 +75,10 @@ async function lintFiles(probes: readonly Probe[]): Promise<readonly OxlintDiagn
       throw new Error(stderr);
     }
 
-    const report = parseReport(stdout);
+    const report: unknown = JSON.parse(stdout);
+    if (!isReport(report)) {
+      throw new Error('Oxlint returned an invalid JSON report.');
+    }
     if (code !== 0 && report.diagnostics.length === 0) {
       throw new Error(`Oxlint exited ${String(code)} without a diagnostic.`);
     }
@@ -114,7 +90,7 @@ async function lintFiles(probes: readonly Probe[]): Promise<readonly OxlintDiagn
   }
 }
 
-export type LintResult = () => Promise<LintMessage[]>;
+type LintResult = () => Promise<LintMessage[]>;
 
 /**
  * Probes registered on one batch lint together in a single type-aware Oxlint
@@ -140,8 +116,4 @@ export function lintBatch(): (source: string, requestedPath?: string) => LintRes
       return (await diagnostics).filter(({ filename }) => filename === probePath).map(lintMessage);
     };
   };
-}
-
-export function lintProbe(source: string, requestedPath?: string): Promise<LintMessage[]> {
-  return lintBatch()(source, requestedPath)();
 }

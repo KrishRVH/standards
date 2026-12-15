@@ -181,7 +181,9 @@ const invalidOrigins = [
   'https://:secret@example.com',
   'https://user:secret@example.com',
   'https://example.com/path',
+  'https://example.com?',
   'https://example.com?query=secret',
+  'https://example.com#',
   'https://example.com#fragment',
   'not-an-origin',
 ] as const;
@@ -763,7 +765,7 @@ test('total deadline interrupts retry sleep and returns no partial batch', async
       });
       const fiber = yield* checkEndpoints(oneTarget(), {
         ...defaultCheckPolicy,
-        attemptTimeoutMilliseconds: 1_000,
+        attemptTimeoutMilliseconds: 2_000,
         retries: 5,
         retryDelayMilliseconds: 1_000,
         totalDeadlineMilliseconds: 250,

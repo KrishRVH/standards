@@ -5,14 +5,14 @@ interface ActiveOperation {
   readonly interruptAndWait: () => Promise<void>;
 }
 
-export interface OperationController {
+interface OperationController {
   readonly interrupt: () => void;
   readonly interruptAndWait: () => Promise<void>;
   readonly replaceWith: <A, E>(operation: Effect.Effect<A, E>, publish: (value: A) => void) => Promise<void>;
   readonly start: <A, E>(operation: Effect.Effect<A, E>, publish: (value: A) => void) => void;
 }
 
-export type OperationFailureObserver = (cause: Cause.Cause<unknown>) => void;
+type OperationFailureObserver = (cause: Cause.Cause<unknown>) => void;
 
 export const makeOperationController = (observeFailure: OperationFailureObserver): OperationController => {
   let current: ActiveOperation | undefined;

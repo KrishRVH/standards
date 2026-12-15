@@ -69,7 +69,10 @@ export function validateStrykerReport(report, description) {
 
   assertRecord(report.files, `${description}.files must be an object.`);
 
-  const mutants = [];
+  let total = 0;
+  let timeouts = 0;
+  let freshlyTested = 0;
+  let testedOrReused = 0;
   for (const [fileName, file] of Object.entries(report.files)) {
     const fileDescription = `${description}.files[${JSON.stringify(fileName)}]`;
     assertRecord(file, `${fileDescription} must be an object.`);
@@ -79,9 +82,18 @@ export function validateStrykerReport(report, description) {
 
     for (const [index, mutant] of file.mutants.entries()) {
       assertMutant(mutant, `${fileDescription}.mutants[${String(index)}]`);
-      mutants.push(mutant);
+      total += 1;
+      if (mutant.status === 'Timeout') {
+        timeouts += 1;
+        testedOrReused += 1;
+      } else if (mutant.status === 'Killed' || mutant.status === 'Survived') {
+        testedOrReused += 1;
+        if (Number.isInteger(mutant.testsCompleted) && mutant.testsCompleted > 0) {
+          freshlyTested += 1;
+        }
+      }
     }
   }
 
-  return mutants;
+  return { freshlyTested, testedOrReused, timeouts, total };
 }
