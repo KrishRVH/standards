@@ -96,7 +96,7 @@ The canonical endpoint checker is intentionally small:
   failures, target identity, normalized destination rejection, redirect
   classification, cancellation, attempts, non-retry, batch outcomes,
   concurrency, native adapter behavior, and operation tracing.
-- `tests/endpoint-contracts.test.ts` verifies ID validation, wire outcome
+- `tests/endpoint-contracts.spec.mts` verifies ID validation, wire outcome
   classifications, encoding, and the exact redaction-safe public projection.
 - `tests/endpoint-properties.test.ts` holds the trust-boundary `fast-check`
   property tests. Fast-check keeps no regression corpus, so a counterexample

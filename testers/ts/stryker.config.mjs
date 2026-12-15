@@ -28,28 +28,23 @@
  *   Bun's child processes and for a second fixture gate in the repository
  *   aggregate; CPU-count concurrency oversubscribes the host and makes timeout
  *   outcomes load-dependent.
- * - Stryker runs the whole `bun.testFiles` list for every static mutant, so
- *   the list leaves out `tests/preflight/`. A test belongs there when it
- *   never loads `src/` in the test process and so cannot kill a mutant, such
- *   as one that runs a process or a tool or checks configuration. The
- *   preflight gate runs those. Every other test file counts, however it
- *   reaches `src/`.
+ * - The Bun runner discovers tests in the sandbox. Static mutants run the
+ *   whole suite, so keep tests that never load `src/` in the test process
+ *   under `tests/preflight/`. The preflight gate runs them once. Keep shared
+ *   test inputs outside that directory so the sandbox includes them.
  */
-import { globSync } from 'node:fs';
-
-const testFiles = globSync('tests/**/*.test.{cts,mts,ts,tsx}', { exclude: ['tests/preflight/**'] }).sort();
-
 // eslint-disable-next-line standards/no-default-export -- Stryker loads its config through a default export by contract.
 export default {
   testRunner: 'bun',
   plugins: ['@hughescr/stryker-bun-runner'],
   coverageAnalysis: 'perTest',
   inPlace: false,
+  ignorePatterns: ['/{.scratch,artifacts,build,coverage,dist,out,reports}', '/tests/preflight'],
   mutate: ['src/**/*.{cts,mts,ts,tsx}', '!src/main.{cts,mts,ts,tsx}'],
   incremental: true,
   concurrency: 4,
   reporters: ['clear-text', 'progress'],
   thresholds: { high: 80, low: 60, break: 100 },
   timeoutMS: 30000,
-  bun: { timeout: 60000, testFiles },
+  bun: { timeout: 60000 },
 };

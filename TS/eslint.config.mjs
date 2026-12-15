@@ -20,14 +20,9 @@ const unsupportedJavaScriptSourceFiles = 'src/**/*.{cjs,js,jsx,mjs}';
 export default defineConfig(
   globalIgnores(
     [
-      'build/**',
-      'coverage/**',
-      'dist/**',
+      '{.scratch,.stryker-tmp,artifacts,build,coverage,dist,out,reports}/**',
       'effect-diagnostics/fixtures/**',
       '**/node_modules/**',
-      'out/**',
-      'reports/**',
-      '.stryker-tmp/**',
       'type-tests/**',
     ],
     'base/global-ignores',

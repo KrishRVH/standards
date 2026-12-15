@@ -287,10 +287,11 @@ test('the directive scanner skips generated output only at the project root', as
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-directive-roots-'));
 
   try {
-    for (const reports of ['reports', 'src/reports']) {
-      await mkdir(path.join(directory, reports), { recursive: true });
+    const generated = ['.scratch', 'artifacts', 'reports'];
+    for (const output of generated.flatMap((name) => [name, `src/${name}`])) {
+      await mkdir(path.join(directory, output), { recursive: true });
       await writeFile(
-        path.join(directory, reports, 'reasonless.ts'),
+        path.join(directory, output, 'reasonless.ts'),
         '// eslint-disable-next-line no-console\n',
         'utf8',
       );
@@ -298,8 +299,10 @@ test('the directive scanner skips generated output only at the project root', as
 
     const result = await runScript('../../scripts/check-directives.mjs', [], directory);
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe(
-      'src/reports/reasonless.ts:1: use only // eslint-disable-next-line <rule>[, <rule>] -- <reason>\n',
+    expect(result.stderr.trim().split('\n')).toEqual(
+      generated.map(
+        (name) => `src/${name}/reasonless.ts:1: use only // eslint-disable-next-line <rule>[, <rule>] -- <reason>`,
+      ),
     );
   } finally {
     await rm(directory, { force: true, recursive: true });
@@ -706,17 +709,20 @@ test('each mutation lane publishes only a checked report and cleans up only afte
 });
 
 test('static analysis and mutation use the complete application source extension policy', async () => {
-  const knip = await Bun.file(new URL('../../knip.jsonc', import.meta.url)).text();
-  const stryker = await Bun.file(new URL('../../stryker.config.mjs', import.meta.url)).text();
-  const mutationPatterns = /mutate:\s*\[([\s\S]*?)\]/u.exec(stryker)?.[1] ?? '';
+  const knip: unknown = Bun.JSONC.parse(await Bun.file(new URL('../../knip.jsonc', import.meta.url)).text());
+  const stryker: unknown = await import(new URL('../../stryker.config.mjs', import.meta.url).href);
 
-  expect(knip).toContain(`"entry": ["${compositionRootSourceGlob}"`);
-  expect(knip).toContain(`"project": ["${applicationSourceGlob}"`);
-  expect(knip).toContain('"tests/**/*.test.{cts,mts,ts,tsx}"]');
-  expect(knip).toContain('"tests/**/*.{cts,mts,ts,tsx}"]');
-  expect(mutationPatterns).toContain(`'${applicationSourceGlob}'`);
-  expect(mutationPatterns).toContain(`'!${compositionRootSourceGlob}'`);
-  expect(stryker).toContain("globSync('tests/**/*.test.{cts,mts,ts,tsx}', { exclude: ['tests/preflight/**'] })");
+  // The contract suite's .spec.mts suffix exercises discovery in both Knip and the mutation sweep.
+  expect(knip).toHaveProperty(
+    'entry',
+    expect.arrayContaining([compositionRootSourceGlob, 'tests/**/*[._]{test,spec}.{cts,mts,ts,tsx}']),
+  );
+  expect(knip).toHaveProperty(
+    'project',
+    expect.arrayContaining([applicationSourceGlob, 'tests/**/*.{cts,mts,ts,tsx}']),
+  );
+  expect(stryker).toHaveProperty('default.mutate', [applicationSourceGlob, `!${compositionRootSourceGlob}`]);
+  expect(stryker).toHaveProperty('default.ignorePatterns', expect.arrayContaining(['/tests/preflight']));
 });
 
 test('the CI cache validator accepts only structurally usable Stryker incremental state', async () => {

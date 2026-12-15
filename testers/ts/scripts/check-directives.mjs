@@ -8,7 +8,16 @@ const root = cwd();
 const sourceExtensions = new Set(['.cjs', '.cts', '.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx']);
 const ignoredDirectories = new Set(['.git', 'node_modules']);
 // Generated output sits at the project root; the same name deeper is source.
-const generatedDirectories = new Set(['.stryker-tmp', 'build', 'coverage', 'dist', 'out', 'reports']);
+const generatedDirectories = new Set([
+  '.scratch',
+  '.stryker-tmp',
+  'artifacts',
+  'build',
+  'coverage',
+  'dist',
+  'out',
+  'reports',
+]);
 
 // The Effect language service reads its directives from raw source text, so one
 // takes effect wherever it appears: in a string, mid-comment, or inside a reason.

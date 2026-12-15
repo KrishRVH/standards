@@ -190,7 +190,7 @@ mirror = [
   "src/main.ts",
   "stryker.config.mjs",
   "tests/endpoint-checker.test.ts",
-  "tests/endpoint-contracts.test.ts",
+  "tests/endpoint-contracts.spec.mts",
   "tests/endpoint-properties.test.ts",
   "tests/preflight/main.test.ts",
   "tests/support/test-clock.ts",

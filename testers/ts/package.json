@@ -22,7 +22,7 @@
     "standards": "bun run lint:fix && bun run format",
     "standards:secondary": "bun run lint:secondary:fix && bun run format:secondary",
     "standards:secondary:check": "bun run lint:secondary && bun run format:secondary:check",
-    "test": "bun test",
+    "test": "bun test --path-ignore-patterns '{.scratch,.stryker-tmp,artifacts,build,coverage,dist,out,reports}/**'",
     "type-tests:check": "bun run scripts/check-type-tests.mjs",
     "typecheck": "tsc --pretty -p tsconfig.json"
   },
