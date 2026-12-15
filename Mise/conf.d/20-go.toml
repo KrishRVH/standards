@@ -67,14 +67,19 @@ run = """
 set -eu
 mkdir -p coverage
 go test -trimpath -race -count=1 -coverpkg=./... -covermode=atomic -coverprofile=coverage/go.out ./...
-go tool cover -func=coverage/go.out
+status=0
+summary="$(go tool cover -func=coverage/go.out)" || status=$?
+if [ -n "$summary" ]; then
+  printf '%s\\n' "$summary"
+fi
+[ "$status" -eq 0 ] || exit "$status"
 min="${GO_COVER_MIN:-}"
 if [ -n "$min" ]; then
   if ! awk -v min="$min" 'BEGIN { exit(min ~ /^[0-9]+([.][0-9]+)?$/ && min + 0 <= 100 ? 0 : 1) }'; then
     echo "GO_COVER_MIN must be a decimal from 0 to 100: $min" >&2
     exit 2
   fi
-  actual="$(go tool cover -func=coverage/go.out | awk '/^total:/ { sub(/%/, "", $3); print $3 }')"
+  actual="$(printf '%s\\n' "$summary" | awk '/^total:/ { sub(/%/, "", $3); print $3 }')"
   awk -v actual="$actual" -v min="$min" 'BEGIN { exit(actual + 0 >= min + 0 ? 0 : 1) }' || {
     echo "coverage ${actual}% is below required ${min}%" >&2
     exit 1

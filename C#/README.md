@@ -14,50 +14,32 @@ Merge `AGENTS.md` into the repository's agent guide. Applications should also
 copy `APPLICATION.md`; libraries and specialized workloads should skip that
 profile or adopt only the rules that fit their public contract.
 
-The baseline pins .NET 10, C# 14, `MSTest.Sdk`, and Microsoft Testing Platform.
-It enables nullable analysis and checked arithmetic, disables unsafe code,
-implicit usings, and preview features, and promotes compiler, code-style, and
-analyzer warnings to build failures. The SDK analyzer baseline is
-`10.0-recommended`, with every security, reliability, usage, and performance
-rule enabled. Meziantou and Roslynator use their package defaults instead of
-forcing every diagnostic on.
+## Compiler and analyzer policy
 
-The profile stays on the current long-term-support (LTS) .NET release,
-.NET 10, at its newest SDK patch. It skips standard-term-support (STS)
-releases such as .NET 11.
+The profile tracks the latest SDK patch of the current long-term support
+release, .NET 10, and skips standard-term support releases. It pins C# 14,
+`MSTest.Sdk`, and Microsoft Testing Platform (MTP). Nullable analysis and
+checked arithmetic are enabled. Unsafe code, implicit usings, and preview
+features are disabled.
 
-The profile is optimized for agent-driven development; `AGENTS.md` holds the
-doctrine. The mechanical walls: `BannedSymbols.txt` bans ambient and shared
-state by symbol with remediation-shaped messages (RS0030); StyleCop ships for
-exactly one rule, SA1404, which rejects a missing, blank, or `<Pending>`
-`[SuppressMessage]` justification while review checks every other value;
-ReferenceTrimmer fails on analyzable direct compile references reported unused
-as RT0001-RT0003 (SDK, transitive, and build-asset references are
-conservatively outside its scope); CsCheck is the property-testing default;
-and Stryker.NET (pinned in mise through its dotnet backend) runs the mutation
-gate on the Microsoft Testing Platform runner, which is in preview. Coverage
-analysis stays off because its MTP integration is unreliable; each run emits
-JSON and its complete log to a unique, preserved output directory. A
-dependency-free verifier rejects malformed Stryker directives, pending or
-unknown statuses, and ignored mutants without a custom reason. It validates the
-mutated-source payload and permits only the documented one-shot line-comment
-form; ranged `disable`/`restore` and block directives fail. Directive-shaped
-string text is conservatively reserved for the policy. The full gate also
-requires an actually executed `Killed`, `Survived`, or `Timeout` mutant, so
-empty and all-`NoCoverage` runs fail. `thresholds.break` in
-`stryker-config.json` is pinned at the measured floor. The shipped 100 makes
-every survivor fail — a deliberate per-mutant gate at fixture size; pin your
-own measured floor on adoption and it becomes a coarse regression alarm, with
-survivors in changed code dispositioned in review. Mutation testing requires
-sources and tests in separate projects joined by a `ProjectReference`; a single
-mixed project cannot be mutated. On large projects, swap `csharp:mutants` for
-`csharp:mutants:diff` in the PR gate and move the full sweep to a scheduled
-job; give the workflow's checkout step `fetch-depth: 0` first, because a
-shallow clone cannot resolve `MUTANTS_BASE_REF` for `--since`.
-Stale-suppression detection (IDE0079) works only inside the IDE — no CLI
-build surfaces it — so dead suppressions are a review duty, not a gate.
+Compiler, code-style, and analyzer warnings fail the build.
+[Directory.Build.props](Directory.Build.props) and [.editorconfig](.editorconfig)
+define the `10.0-recommended` SDK baseline with all security, reliability,
+usage, and performance rules enabled. Meziantou and Roslynator use their
+package defaults.
 
-Test projects use the centrally pinned SDK without a test package reference:
+- `BannedSymbols.txt` lists ambient and shared state APIs and their
+  replacements (RS0030).
+- StyleCop enforces SA1404 alone. It rejects missing, blank, and `<Pending>`
+  justifications for `[SuppressMessage]`. Review other justifications and
+  remove stale suppressions. IDE0079 runs only in the IDE.
+- ReferenceTrimmer flags unused direct compile references (RT0001–RT0003).
+  SDK, transitive, and build-asset references fall outside its analysis.
+
+## Test projects
+
+CsCheck is the default for property tests. Use the centrally pinned test SDK
+without a test package reference.
 
 ```xml
 <Project Sdk="MSTest.Sdk">
@@ -71,18 +53,11 @@ The profile requires at least one discovered test per test application. Keep
 all test projects on Microsoft Testing Platform; .NET 10 does not support
 mixing MTP and VSTest projects in one `dotnet test` invocation.
 
-The standards workflow is:
+## Run the checks
 
-```sh
-mise run csharp:standards
-mise run csharp:fmt:check
-mise run csharp:policy
-mise run csharp:lint
-mise run csharp:test
-mise run csharp:mutants
-mise run csharp:mutants:diff
-mise run csharp:standards:check
-```
+Use `mise run csharp:standards` for formatting and
+`mise run csharp:standards:check` for the full gate. See `mise tasks` for
+individual checks.
 
 `csharp:restore` generates project lock files and CI restores them in locked
 mode. NuGet audit covers direct and transitive dependencies at `low` severity;
@@ -93,12 +68,39 @@ platform update.
 
 `csharp:policy` self-tests the JSON/log verifier and compiles negative probes
 that must trigger RS0030 for a banned API and SA1404 for a suppression without a
-justification. `csharp:mutants:diff` resolves an explicit `MUTANTS_BASE_REF`
+justification.
+
+## Mutation testing
+
+Put sources and tests in separate projects joined by a `ProjectReference`.
+Stryker.NET cannot mutate a single mixed project. The mise fragment pins
+Stryker.NET through the dotnet backend. The MTP runner is in preview.
+Coverage analysis stays off because its MTP integration is unreliable.
+
+Each run preserves JSON and the full log in its own output directory. The
+dependency-free verifier checks the mutated source and accepts only the
+[one-shot line comment](AGENTS.md#tests-and-review) for suppressing a mutant.
+Ranged `disable`/`restore` pairs and block directives fail. The same rules
+apply inside strings. The verifier rejects pending or unknown statuses and
+ignored mutants without a custom reason. A full run requires at least one
+`Killed`, `Survived`, or `Timeout` mutant, so empty and all-`NoCoverage` runs fail.
+
+Set `thresholds.break` in `stryker-config.json` to your measured floor. The
+fixture uses 100 to fail on every survivor. A lower floor detects overall
+regressions. Review each survivor in changed code.
+
+For large projects, use `csharp:mutants:diff` in the pull request gate and
+schedule the full `csharp:mutants` sweep separately. First set `fetch-depth: 0`
+on the workflow checkout step so Git has the history for `--since`.
+
+`csharp:mutants:diff` resolves an explicit `MUTANTS_BASE_REF`
 exactly as supplied; when unset, it prefers `refs/remotes/origin/main` over
 local `main` and passes the full merge-base commit ID (SHA-1 or SHA-256) to
 Stryker. Because Stryker tests branch and tag names before its SHA lookup, the
 task fails closed if any local Git ref name contains that SHA. It also rejects
 untracked files with `git add -N` guidance because Git diff cannot review them.
+
+## Configure pull request review
 
 `.github/CODEOWNERS` deliberately assigns every path to the placeholder owner
 because source files can carry mutation classifications and analyzer

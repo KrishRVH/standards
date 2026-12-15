@@ -82,7 +82,7 @@ internal static class StandardsVerifier
             throw new InvalidDataException("Stryker JSON report has no object-valued files field.");
         }
 
-        int executed = 0;
+        bool hasExecutedMutant = false;
         foreach (JsonProperty file in files.EnumerateObject())
         {
             if (!file.Value.TryGetProperty("source", out JsonElement source)
@@ -112,7 +112,7 @@ internal static class StandardsVerifier
                     case "Killed":
                     case "Survived":
                     case "Timeout":
-                        executed++;
+                        hasExecutedMutant = true;
                         break;
                     case "NoCoverage":
                     case "CompileError":
@@ -129,7 +129,7 @@ internal static class StandardsVerifier
             }
         }
 
-        if (requireExecutedMutant && executed == 0)
+        if (requireExecutedMutant && !hasExecutedMutant)
         {
             throw new InvalidDataException(
                 "Full mutation testing must execute at least one mutant; empty and all-NoCoverage reports fail.");
@@ -190,17 +190,12 @@ internal static class StandardsVerifier
 
     private static void ValidateIgnoredReason(JsonElement mutant)
     {
-        if (!mutant.TryGetProperty("statusReason", out JsonElement reasonElement)
-            || reasonElement.ValueKind != JsonValueKind.String)
-        {
-            throw new InvalidDataException(
-                "Every ignored mutant needs a nonblank source reason; Stryker's default code-comment reason is not enough.");
-        }
-
-        string reason = reasonElement.GetString()!.Trim();
-        string normalizedReason = reason.TrimEnd('.').TrimEnd();
-        if (reason.Length == 0
-            || string.Equals(normalizedReason, MissingIgnoreReason, StringComparison.OrdinalIgnoreCase))
+        string? reason = mutant.TryGetProperty("statusReason", out JsonElement reasonElement)
+            && reasonElement.ValueKind == JsonValueKind.String
+            ? reasonElement.GetString()?.Trim()
+            : null;
+        if (string.IsNullOrEmpty(reason)
+            || string.Equals(reason.TrimEnd('.').TrimEnd(), MissingIgnoreReason, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(
                 "Every ignored mutant needs a nonblank source reason; Stryker's default code-comment reason is not enough.");
@@ -231,6 +226,33 @@ internal static class StandardsVerifier
             """).ConfigureAwait(false);
     }
 
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(
+        ProcessStartInfo startInfo,
+        string startFailure)
+    {
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.UseShellExecute = false;
+        using Process process = Process.Start(startInfo) ?? throw new InvalidDataException(startFailure);
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        return (process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
+    }
+
+    private static void DeleteProbeDirectory(string probeDirectory, string probeRoot)
+    {
+        Directory.Delete(probeDirectory, true);
+        try
+        {
+            Directory.Delete(probeRoot);
+        }
+        catch (IOException)
+        {
+            // Another concurrent probe may still own the shared parent.
+        }
+    }
+
     private static async Task VerifyVerifierCompilerPolicyAsync()
     {
         string probeRoot = Path.Combine("scripts", ".compiler-policy-probes");
@@ -244,26 +266,14 @@ internal static class StandardsVerifier
                 sourcePath,
                 "#warning The standards verifier must compile warnings as errors.\nreturn 0;\n");
 
-            ProcessStartInfo startInfo = new("dotnet")
-            {
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                WorkingDirectory = Environment.CurrentDirectory,
-            };
-            startInfo.ArgumentList.Add("run");
-            startInfo.ArgumentList.Add("--file");
-            startInfo.ArgumentList.Add(sourcePath);
-
-            using Process process = Process.Start(startInfo)
-                ?? throw new InvalidDataException("Could not start the verifier compiler-policy probe.");
-            Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
-            Task<string> standardError = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            string output = await standardOutput.ConfigureAwait(false)
-                + await standardError.ConfigureAwait(false);
-
-            if (process.ExitCode == 0 || !output.Contains("CS1030", StringComparison.Ordinal))
+            var result = await RunAsync(
+                new ProcessStartInfo("dotnet", ["run", "--file", sourcePath])
+                {
+                    WorkingDirectory = Environment.CurrentDirectory,
+                },
+                "Could not start the verifier compiler-policy probe.").ConfigureAwait(false);
+            string output = result.Output + result.Error;
+            if (result.ExitCode == 0 || !output.Contains("CS1030", StringComparison.Ordinal))
             {
                 throw new InvalidDataException(
                     $"The standards verifier compiler did not reject a #warning with CS1030.{Environment.NewLine}{output}");
@@ -271,15 +281,7 @@ internal static class StandardsVerifier
         }
         finally
         {
-            Directory.Delete(probeDirectory, true);
-            try
-            {
-                Directory.Delete(probeRoot);
-            }
-            catch (IOException)
-            {
-                // Another concurrent compiler-policy probe may still own the shared parent.
-            }
+            DeleteProbeDirectory(probeDirectory, probeRoot);
         }
     }
 
@@ -287,44 +289,21 @@ internal static class StandardsVerifier
     {
         RequireFullCommitId(mergeBase);
 
-        ProcessStartInfo startInfo = new("git")
+        var result = await RunAsync(
+            new ProcessStartInfo("git", ["for-each-ref", "--format=%(refname)", .. StrykerGitRefNamespaces]),
+            "Could not inspect Git refs.").ConfigureAwait(false);
+        if (result.ExitCode != 0)
         {
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
-        startInfo.ArgumentList.Add("for-each-ref");
-        startInfo.ArgumentList.Add("--format=%(refname)");
-        foreach (string gitRefNamespace in StrykerGitRefNamespaces)
-        {
-            startInfo.ArgumentList.Add(gitRefNamespace);
+            throw new InvalidDataException($"Could not inspect Git refs:{Environment.NewLine}{result.Error}");
         }
 
-        using Process process = Process.Start(startInfo)
-            ?? throw new InvalidDataException("Could not inspect Git refs.");
-        Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
-        Task<string> standardError = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().ConfigureAwait(false);
-        string gitRefs = await standardOutput.ConfigureAwait(false);
-        string error = await standardError.ConfigureAwait(false);
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidDataException($"Could not inspect Git refs:{Environment.NewLine}{error}");
-        }
-
-        VerifyNoContainingGitRef(mergeBase, gitRefs);
+        VerifyNoContainingGitRef(mergeBase, result.Output);
     }
 
     // A full SHA-1 or SHA-256 object ID; Stryker resolves anything shorter as a ref name first.
     private static void RequireFullCommitId(string mergeBase)
     {
-        bool isFullCommitId = mergeBase.Length is 40 or 64;
-        foreach (char character in mergeBase)
-        {
-            isFullCommitId &= character is (>= '0' and <= '9') or (>= 'a' and <= 'f');
-        }
-
-        if (!isFullCommitId)
+        if (mergeBase.Length is not (40 or 64) || !mergeBase.All(char.IsAsciiHexDigitLower))
         {
             throw new InvalidDataException(
                 "The merge base must be a full lowercase commit ID: 40 hex digits for SHA-1 or 64 for SHA-256.");
@@ -399,46 +378,30 @@ internal static class StandardsVerifier
                 </Project>
                 """);
 
-            ProcessStartInfo startInfo = new("dotnet")
-            {
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                WorkingDirectory = Environment.CurrentDirectory,
-            };
-            startInfo.ArgumentList.Add("build");
-            startInfo.ArgumentList.Add("--no-restore");
-            startInfo.ArgumentList.Add("-warnaserror");
-            startInfo.ArgumentList.Add("-p:ContinuousIntegrationBuild=true");
-            startInfo.ArgumentList.Add("-p:TreatWarningsAsErrors=true");
-            startInfo.ArgumentList.Add($"-p:CustomAfterMicrosoftCSharpTargets={targetsPath}");
-
-            using Process process = Process.Start(startInfo)
-                ?? throw new InvalidDataException("Could not start the analyzer policy build.");
-            Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
-            Task<string> standardError = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            string output = await standardOutput.ConfigureAwait(false)
-                + await standardError.ConfigureAwait(false);
-
-            if (process.ExitCode == 0)
+            var result = await RunAsync(
+                new ProcessStartInfo("dotnet",
+                [
+                    "build",
+                    "--no-restore",
+                    "-warnaserror",
+                    "-p:ContinuousIntegrationBuild=true",
+                    "-p:TreatWarningsAsErrors=true",
+                    $"-p:CustomAfterMicrosoftCSharpTargets={targetsPath}",
+                ])
+                {
+                    WorkingDirectory = Environment.CurrentDirectory,
+                },
+                "Could not start the analyzer policy build.").ConfigureAwait(false);
+            if (result.ExitCode == 0)
             {
                 throw new InvalidDataException($"The {diagnostic} negative policy probe unexpectedly built.");
             }
 
-            VerifyOnlyExpectedBuildDiagnostic(output, diagnostic);
+            VerifyOnlyExpectedBuildDiagnostic(result.Output + result.Error, diagnostic);
         }
         finally
         {
-            Directory.Delete(probeDirectory, true);
-            try
-            {
-                Directory.Delete(probeRoot);
-            }
-            catch (IOException)
-            {
-                // Another concurrent policy probe may still own the shared parent.
-            }
+            DeleteProbeDirectory(probeDirectory, probeRoot);
         }
     }
 

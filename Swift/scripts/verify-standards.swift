@@ -23,7 +23,7 @@ struct Target {
 }
 
 struct SourceRule {
-  let pattern: String
+  let pattern: Regex<Substring>
   let message: String
   var reasonAllowed = true
   var matchesComments = false
@@ -33,59 +33,62 @@ enum Policy {
   static let languageMode = 6
   static let settingsTargetTypes: Set<String> = ["executable", "library", "macro", "test"]
   static let scannedModuleTypes: Set<String> = ["PluginTarget", "SwiftTarget"]
+}
 
-  // Escape hatches move a guarantee from the compiler to a person. Each one
-  // needs its own `//` comment that names the invariant, on its line or above
-  // it; documentation comments and attributes may sit in between.
-  static let escapes: [SourceRule] = [
-    escape(#"@unchecked\s+Sendable"#, "@unchecked Sendable"),
-    escape(#"nonisolated\(unsafe\)"#, "nonisolated(unsafe)"),
-    escape(#"unowned\(unsafe\)"#, "unowned(unsafe)"),
-    escape(#"@preconcurrency\b"#, "@preconcurrency"),
-    escape(#"@unsafe\b"#, "@unsafe"),
-    escape(#"(?:^|[^\w@])unsafe\s+(?![\w$]+\s*:(?!:))[\w$(&.\[]"#, "an unsafe expression"),
-    escape(#"@exclusivity\(unchecked\)"#, "@exclusivity(unchecked)"),
-    escape(#"^//\s*swift-format-ignore:"#, "a swift-format ignore", matchesComments: true),
-  ]
-
-  static let forbidden: [SourceRule] = [
+struct SourceRules {
+  let common: [SourceRule] = [
     SourceRule(
-      pattern: #"@diagnose\s*\("#,
+      pattern: #/@diagnose\s*\(/#,
       message: "in-source diagnostic control bypasses warnings-as-errors; fix the warning instead",
       reasonAllowed: false),
     SourceRule(
-      pattern: #"^//\s*swift-format-ignore-file\b"#,
+      pattern: #/^//\s*swift-format-ignore-file\b/#,
       message: "file-wide formatter ignores are forbidden; ignore one named rule at the site",
       reasonAllowed: false, matchesComments: true),
     SourceRule(
-      pattern: #"^//\s*swift-format-ignore\s*$"#,
+      pattern: #/^//\s*swift-format-ignore\s*$/#,
       message: "name the ignored rules: // swift-format-ignore: RuleName",
       reasonAllowed: false, matchesComments: true),
+    // Escape hatches move a guarantee from the compiler to a person. Each one
+    // needs its own `//` comment that names the invariant, on its line or above
+    // it; documentation comments and attributes may sit in between.
+    SourceRules.escape(#/@unchecked\s+Sendable/#, "@unchecked Sendable"),
+    SourceRules.escape(#/nonisolated\(unsafe\)/#, "nonisolated(unsafe)"),
+    SourceRules.escape(#/unowned\(unsafe\)/#, "unowned(unsafe)"),
+    SourceRules.escape(#/@preconcurrency\b/#, "@preconcurrency"),
+    SourceRules.escape(#/@unsafe\b/#, "@unsafe"),
+    SourceRules.escape(
+      #/(?:^|[^\w@])unsafe\s+(?![\w$]+\s*:(?!:))[\w$(&.\[]/#, "an unsafe expression"),
+    SourceRules.escape(#/@exclusivity\(unchecked\)/#, "@exclusivity(unchecked)"),
+    SourceRules.escape(
+      #/^//\s*swift-format-ignore:/#, "a swift-format ignore", matchesComments: true),
   ]
 
   // Library targets receive capabilities from their callers. Executables,
   // tests, macros, and plugins are composition roots and may construct them.
-  static let ambient: [SourceRule] = [
+  let ambient: [SourceRule] = [
     SourceRule(
-      pattern: #"\bDate(?:\.init)?\(\)|\bDate\.now\b|\b(?:Continuous|Suspending)Clock\(\)"#,
+      pattern: #/\bDate(?:\.init)?\(\)|\bDate\.now\b|\b(?:Continuous|Suspending)Clock\(\)/#,
       message: "ambient time; pass a clock or the current date in"),
     SourceRule(
-      pattern: #"ProcessInfo\.processInfo\.environment"#,
+      pattern: #/ProcessInfo\.processInfo\.environment/#,
       message: "ambient environment; read configuration at the composition root and pass it in"),
     SourceRule(
       pattern:
-        #"\.random\((?![^)]*using:)|\.(?:shuffle|shuffled|randomElement)\(\)|\bUUID\(\)|SystemRandomNumberGenerator\(\)"#,
+        #/\.random\((?![^)]*using:)|\.(?:shuffle|shuffled|randomElement)\(\)|\bUUID\(\)|SystemRandomNumberGenerator\(\)/#,
       message: "ambient randomness; pass a generator with using: or an ID source in"),
     SourceRule(
-      pattern: #"\bTask\s*[({]|\bTask\.detached\b|DispatchQueue\.global\("#,
+      pattern: #/\bTask\s*[({]|\bTask\.detached\b|DispatchQueue\.global\(/#,
       message: "unowned task; use structured concurrency or a task owner that awaits it"),
     SourceRule(
       pattern:
-        #"\b(?:URLSession\.shared|FileManager\.default|UserDefaults\.standard|NotificationCenter\.default)\b"#,
+        #/\b(?:URLSession\.shared|FileManager\.default|UserDefaults\.standard|NotificationCenter\.default)\b/#,
       message: "shared singleton service; pass the dependency in explicitly"),
   ]
 
-  static func escape(_ pattern: String, _ name: String, matchesComments: Bool = false)
+  private static func escape(
+    _ pattern: Regex<Substring>, _ name: String, matchesComments: Bool = false
+  )
     -> SourceRule
   {
     SourceRule(
@@ -312,9 +315,7 @@ func isReason(_ comment: String) -> Bool {
     && comment.dropFirst(2).contains(where: { $0.isLetter || $0.isNumber })
 }
 
-func sourceFailures(file: String, text: String, ambientApplies: Bool) throws -> [String] {
-  let rules = try (Policy.forbidden + Policy.escapes + (ambientApplies ? Policy.ambient : []))
-    .map { ($0, try Regex($0.pattern)) }
+func sourceFailures(file: String, text: String, rules: [SourceRule]) -> [String] {
   var failures: [String] = []
   var splitter = LineSplitter()
   var carriedReason = false
@@ -325,8 +326,8 @@ func sourceFailures(file: String, text: String, ambientApplies: Bool) throws -> 
     let comment = rawComment?.trimmingCharacters(in: .whitespaces)
     let trailingReason = !code.isEmpty && comment.map(isReason) == true
     var usedCarriedReason = false
-    for (rule, pattern) in rules {
-      guard (rule.matchesComments ? comment ?? "" : code).contains(pattern) else { continue }
+    for rule in rules {
+      guard (rule.matchesComments ? comment ?? "" : code).contains(rule.pattern) else { continue }
       if rule.reasonAllowed && trailingReason { continue }
       if rule.reasonAllowed && carriedReason {
         usedCarriedReason = true
@@ -345,7 +346,7 @@ func sourceFailures(file: String, text: String, ambientApplies: Bool) throws -> 
   return failures
 }
 
-func selfTest() throws -> [String] {
+func selfTest(rules: [SourceRule], libraryRules: [SourceRule]) -> [String] {
   let cases: [(String, Bool, Int)] = [
     ("final class Box: @unchecked Sendable {}", true, 1),
     ("// Writes stay on the owning queue.\nfinal class Box: @unchecked Sendable {}", true, 0),
@@ -385,8 +386,8 @@ func selfTest() throws -> [String] {
   ]
   var failures: [String] = []
   for (source, ambientApplies, expected) in cases {
-    let found = try sourceFailures(
-      file: "probe.swift", text: source, ambientApplies: ambientApplies)
+    let found = sourceFailures(
+      file: "probe.swift", text: source, rules: ambientApplies ? libraryRules : rules)
     if found.count != expected {
       failures.append("source rule self-test expected \(expected) finding(s) for: \(source)")
     }
@@ -486,7 +487,10 @@ func probeFailures(toolsVersion: String, required: Set<String>) throws -> [Strin
 }
 
 func policy() throws {
-  var failures = try selfTest()
+  let sourceRules = SourceRules()
+  let rules = sourceRules.common
+  let libraryRules = rules + sourceRules.ambient
+  var failures = selfTest(rules: rules, libraryRules: libraryRules)
   let manifest = try json(["swift", "package", "dump-package"])
   let description = try json(["swift", "package", "describe", "--type", "json"])
   let allTargets = targets(in: description)
@@ -509,7 +513,7 @@ func policy() throws {
   }
   for (file, ambientApplies) in scanned {
     let text = try String(contentsOfFile: file, encoding: .utf8)
-    failures += try sourceFailures(file: file, text: text, ambientApplies: ambientApplies)
+    failures += sourceFailures(file: file, text: text, rules: ambientApplies ? libraryRules : rules)
   }
 
   let toolsVersion = (manifest["toolsVersion"] as? [String: Any])?["_version"] as? String ?? "6.0"
@@ -520,12 +524,8 @@ func policy() throws {
 
 func report(log: String, coverage: String) throws {
   let text = try String(contentsOfFile: log, encoding: .utf8)
-  let swiftTesting = text.matches(of: try Regex(#"Test run with (\d+) tests?"#))
-    .compactMap { Int(String($0.output[1].substring ?? "")) }.reduce(0, +)
-  let xcTest =
-    text.matches(of: try Regex(#"Executed (\d+) tests?"#))
-    .compactMap { Int(String($0.output[1].substring ?? "")) }.max() ?? 0
-  guard swiftTesting + xcTest > 0 else {
+  let counts = text.matches(of: /(?:Test run with|Executed) (\d+) tests?/)
+  guard counts.contains(where: { (Int($0.1) ?? 0) > 0 }) else {
     throw VerificationFailure(messages: [
       "The test run executed no tests; add one that defends the package's behavior."
     ])
