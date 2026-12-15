@@ -1,7 +1,5 @@
 """Regression tests for root-generated versus nested source directory scopes."""
 
-from __future__ import annotations
-
 import shutil
 import subprocess
 import tomllib

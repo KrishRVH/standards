@@ -1,7 +1,5 @@
 """Process-boundary tests for the mutually exclusive mutation transaction."""
 
-from __future__ import annotations
-
 import fcntl
 import os
 import shutil
@@ -92,8 +90,6 @@ def test_full_and_incremental_overlap_fail_before_touching_shared_state(tmp_path
     old_state.write_text("stale\n", encoding="utf-8")
     (tmp_path / "block-run").touch()
     first = start_transaction(tmp_path, "full")
-    first_status = -1
-    stdout = stderr = ""
     try:
         wait_until((tmp_path / "started").exists, "the first run to start mutmut")
         old_state_removed = not old_state.exists()
@@ -183,8 +179,6 @@ def test_the_lock_is_held_through_export(tmp_path: Path) -> None:
     (tmp_path / ".mutmut-floor").write_text("100\n", encoding="utf-8")
     (tmp_path / "block-export-cicd-stats").touch()
     first = start_transaction(tmp_path, "incremental")
-    first_status = -1
-    stdout = stderr = ""
     try:
         wait_until((tmp_path / "started").exists, "the run to start exporting")
         refused = run_transaction(tmp_path, "incremental")

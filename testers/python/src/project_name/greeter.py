@@ -1,7 +1,5 @@
 """Greeting helpers for the Python standards fixture."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 

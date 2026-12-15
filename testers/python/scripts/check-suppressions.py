@@ -1,7 +1,5 @@
 """Enforce the reviewable Python suppression protocol on real comments."""
 
-from __future__ import annotations
-
 import argparse
 import io
 import re
@@ -84,6 +82,35 @@ PYRIGHT_IGNORE_VALID = re.compile(
 RUFF_CONTROL = re.compile(r"^#\s*ruff\s*:", re.IGNORECASE)
 TYPE_IGNORE = re.compile(r"^#\s*type\s*:\s*ignore\b", re.IGNORECASE)
 
+SUPPRESSION_RULES = (
+    (
+        NOQA,
+        NOQA_VALID,
+        "noqa must be '# noqa: CODE[, CODE] -- reason'",
+    ),
+    (
+        PYRIGHT_IGNORE,
+        PYRIGHT_IGNORE_VALID,
+        "pyright ignores must be '# pyright: ignore[rule[, rule]] -- reason'",
+    ),
+    (
+        NOSEC,
+        NOSEC_VALID,
+        "nosec must be '# nosec B123[, B456] -- reason'",
+    ),
+    (
+        NO_MUTATE,
+        NO_MUTATE_VALID,
+        "mutation exclusions must be '# pragma: no mutate -- reason'; ranges are forbidden",
+    ),
+    (
+        NO_COVER,
+        NO_COVER_VALID,
+        "coverage exclusions must be '# pragma: no cover -- reason' or "
+        + "'# pragma: no branch -- reason'",
+    ),
+)
+
 
 class Arguments(argparse.Namespace):
     """Typed command-line arguments."""
@@ -103,21 +130,6 @@ def has_meaningful_reason(match: re.Match[str]) -> bool:
     return any(character.isalnum() for character in reason)
 
 
-def required_shape(
-    comment: str,
-    prefix: re.Pattern[str],
-    valid: re.Pattern[str],
-    message: str,
-) -> str | None:
-    """Validate one suppression family and return an error when it is malformed."""
-    if prefix.match(comment) is None:
-        return None
-    match = valid.fullmatch(comment)
-    if match is None or not has_meaningful_reason(match):
-        return message
-    return None
-
-
 def suppression_violation(comment: str) -> str | None:
     """Return the policy violation for one Python comment, if any."""
     if RUFF_CONTROL.match(comment) or FLAKE8_CONTROL.match(comment):
@@ -134,38 +146,11 @@ def suppression_violation(comment: str) -> str | None:
     if PYRIGHT_CONTROL.match(comment) and PYRIGHT_IGNORE.match(comment) is None:
         return "Pyright file configuration is forbidden; keep strictness in pyproject.toml"
 
-    checks = (
-        (
-            NOQA,
-            NOQA_VALID,
-            "noqa must be '# noqa: CODE[, CODE] -- reason'",
-        ),
-        (
-            PYRIGHT_IGNORE,
-            PYRIGHT_IGNORE_VALID,
-            "pyright ignores must be '# pyright: ignore[rule[, rule]] -- reason'",
-        ),
-        (
-            NOSEC,
-            NOSEC_VALID,
-            "nosec must be '# nosec B123[, B456] -- reason'",
-        ),
-        (
-            NO_MUTATE,
-            NO_MUTATE_VALID,
-            "mutation exclusions must be '# pragma: no mutate -- reason'; ranges are forbidden",
-        ),
-        (
-            NO_COVER,
-            NO_COVER_VALID,
-            "coverage exclusions must be '# pragma: no cover -- reason' or "
-            + "'# pragma: no branch -- reason'",
-        ),
-    )
-    for prefix, valid, message in checks:
-        violation = required_shape(comment, prefix, valid, message)
-        if violation is not None:
-            return violation
+    for prefix, valid, message in SUPPRESSION_RULES:
+        if prefix.match(comment):
+            match = valid.fullmatch(comment)
+            if match is None or not has_meaningful_reason(match):
+                return message
     return None
 
 
@@ -176,6 +161,15 @@ def is_pruned_directory(path: Path, project_root: Path) -> bool:
     return path.name in PRUNED_ROOT_DIRECTORIES and path.parent.absolute() == project_root
 
 
+def reject_symlinked_directory(path: Path) -> None:
+    """Reject directories that tools may skip during discovery."""
+    if path.is_symlink():
+        raise PolicyDiscoveryError(
+            f"{path}: symlinked source directories are forbidden because "
+            + "Python tools disagree about whether to inspect and package them"
+        )
+
+
 def directory_python_files(path: Path, project_root: Path) -> Iterable[Path]:
     """Yield Python files below one directory without entering ignored trees."""
     pending = [path]
@@ -183,21 +177,11 @@ def directory_python_files(path: Path, project_root: Path) -> Iterable[Path]:
         directory = pending.pop()
         children = sorted(directory.iterdir(), reverse=True)
         for child in children:
-            if child.is_symlink():
-                if child.is_dir():
-                    if is_pruned_directory(child, project_root):
-                        continue
-                    raise PolicyDiscoveryError(
-                        f"{child}: symlinked source directories are forbidden because "
-                        + "Python tools disagree about whether to inspect and package them"
-                    )
-                if child.suffix in PYTHON_SUFFIXES:
-                    yield child
-                continue
             if child.is_dir():
                 if not is_pruned_directory(child, project_root):
+                    reject_symlinked_directory(child)
                     pending.append(child)
-            elif child.is_file() and child.suffix in PYTHON_SUFFIXES:
+            elif child.suffix in PYTHON_SUFFIXES and (child.is_symlink() or child.is_file()):
                 yield child
 
 
@@ -205,15 +189,12 @@ def python_files(paths: Iterable[Path], project_root: Path) -> Iterable[Path]:
     """Yield unique first-party Python files in stable order."""
     candidates: set[Path] = set()
     for path in paths:
-        if path.is_symlink() and path.is_dir():
-            raise PolicyDiscoveryError(
-                f"{path}: symlinked source directories are forbidden because "
-                + "Python tools disagree about whether to inspect and package them"
-            )
-        if (path.is_symlink() or path.is_file()) and path.suffix in PYTHON_SUFFIXES:
+        if path.is_dir():
+            reject_symlinked_directory(path)
+            if not is_pruned_directory(path, project_root):
+                candidates.update(directory_python_files(path, project_root))
+        elif path.suffix in PYTHON_SUFFIXES and (path.is_symlink() or path.is_file()):
             candidates.add(path)
-        elif path.is_dir() and not is_pruned_directory(path, project_root):
-            candidates.update(directory_python_files(path, project_root))
     yield from sorted(candidates)
 
 

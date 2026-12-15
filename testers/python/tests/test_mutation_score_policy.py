@@ -1,7 +1,5 @@
 """Adversarial tests for the isolated mutmut report gate."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 import sys

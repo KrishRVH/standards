@@ -1,12 +1,23 @@
-"""Contracts for cold and incremental Python mutation tasks."""
+"""Contracts for the copied Python documentation and mutation tasks."""
 
-from __future__ import annotations
-
+import os
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 TASKS = Path(".config/mise/conf.d/20-python.toml")
+FAKE_UV = """#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --output ]; then
+    echo "RESULT: FAILED" > "$2"
+    exit 1
+  fi
+  shift
+done
+"""
 
 
 def task(name: str) -> dict[str, object]:
@@ -41,3 +52,23 @@ def test_incremental_mutation_task_uses_the_same_transaction_boundary() -> None:
     run = task_run("py:mutants:incremental")
 
     assert run == "uv run python -I scripts/run-mutation-transaction.py incremental"
+
+
+def test_docs_task_prints_the_report_when_interrogate_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uv = tmp_path / "uv"
+    uv.write_text(FAKE_UV, encoding="utf-8")
+    uv.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+
+    result = subprocess.run(  # noqa: S603 -- the shell body comes from the copied task fragment
+        ["/bin/sh", "-c", task_run("py:docs")],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert "RESULT: FAILED" in result.stdout

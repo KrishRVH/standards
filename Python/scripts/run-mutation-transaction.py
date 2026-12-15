@@ -1,7 +1,5 @@
 """Run one mutually exclusive mutmut transaction for this project."""
 
-from __future__ import annotations
-
 import fcntl
 import shutil
 import subprocess

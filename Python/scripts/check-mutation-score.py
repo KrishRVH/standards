@@ -1,7 +1,5 @@
 """Validate mutmut's report and enforce the committed mutation floor."""
 
-from __future__ import annotations
-
 import json
 import os
 from decimal import Decimal, InvalidOperation, localcontext

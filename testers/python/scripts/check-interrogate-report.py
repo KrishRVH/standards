@@ -1,7 +1,5 @@
 """Require an exact, nonempty zero-missing TOTAL row from Interrogate."""
 
-from __future__ import annotations
-
 import argparse
 import re
 from decimal import Decimal
@@ -10,7 +8,7 @@ from typing import NoReturn
 
 TOTAL_PREFIX = re.compile(r"^\|\s*TOTAL\s*\|")
 TOTAL_ROW = re.compile(
-    r"\|\s*TOTAL\s*\|\s*[0-9]+\s*\|\s*[0-9]+\s*\|\s*[0-9]+\s*\|\s*[0-9]+(?:\.[0-9]+)?%\s*\|"
+    r"\|\s*TOTAL\s*\|\s*([0-9]+)\s*\|\s*([0-9]+)\s*\|\s*([0-9]+)\s*\|\s*([0-9]+(?:\.[0-9]+)?)%\s*\|"
 )
 
 
@@ -41,12 +39,10 @@ def validate_report(path: Path) -> None:
     if match is None:
         fail("Interrogate TOTAL row does not match the pinned summary columns.")
 
-    cells = [cell.strip() for cell in match.group(0).split("|")]
-    _, _, total_text, missing_text, covered_text, percentage_text, _ = cells
-    total = int(total_text)
-    missing = int(missing_text)
-    covered = int(covered_text)
-    percentage = Decimal(percentage_text.removesuffix("%"))
+    total = int(match[1])
+    missing = int(match[2])
+    covered = int(match[3])
+    percentage = Decimal(match[4])
     if total == 0:
         fail("Interrogate report counted no Python objects.")
     if total != missing + covered:
