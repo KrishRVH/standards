@@ -60,7 +60,7 @@ description = "Run Rust tests and doctests for all workspace targets/features"
 wait_for = ["rust:doc"]
 run = """
 set -eu
-cargo nextest run --workspace --all-targets --all-features --locked
+cargo nextest run --status-level slow --workspace --all-targets --all-features --locked
 cargo test --workspace --doc --all-features --locked
 """
 

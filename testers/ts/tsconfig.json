@@ -73,7 +73,6 @@
     "skipLibCheck": false,
     "strict": true,
     "target": "ES2024",
-    "tsBuildInfoFile": ".tsbuildinfo",
     "types": ["bun"],
     "useDefineForClassFields": true,
     "useUnknownInCatchVariables": true,
