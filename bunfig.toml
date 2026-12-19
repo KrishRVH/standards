@@ -1,0 +1,4 @@
+# The TypeScript profile's Markdown examples follow its own [fmt] options.
+[[fmt.overrides]]
+files = ["TS/**", "testers/ts/**"]
+options = { printWidth = 120, singleQuote = true }

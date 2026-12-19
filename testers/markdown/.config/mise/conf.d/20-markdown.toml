@@ -1,7 +1,7 @@
 [tools]
-bun = "1.4.5"
+bun = "1.5.0"
 lychee = "0.24.2"
-typos = "1.52.2"
+typos = "1.53.0"
 
 [tasks."md:install"]
 description = "Install Bun-managed Markdown dependencies"
@@ -21,14 +21,14 @@ if [ ! -f bun.lock ]; then
 fi
 """
 
+# --no-script keeps a project's own fmt script from replacing the formatter.
 [tasks."md:fmt"]
-description = "Fix Markdown structure where the linter can do so safely"
-depends = ["md:install"]
-run = "bun run md:lint:fix"
+description = "Format Markdown"
+run = "bun fmt --no-script '**/*.md'"
 
 [tasks."md:fmt:check"]
-description = "Check Markdown source structure without editing"
-depends = ["md:lint"]
+description = "Check Markdown formatting"
+run = "bun fmt --no-script --check '**/*.md'"
 
 [tasks."md:lint"]
 description = "Check headings, examples, metadata, and references"
@@ -59,11 +59,12 @@ run = "bun run md:audit"
 
 [tasks."md:standards"]
 description = "Run the Markdown standards workflow with autofixes"
-depends = ["md:fmt"]
+depends = ["md:install"]
+run = ["bun run md:lint:fix", { task = "md:fmt" }]
 
 [tasks."md:standards:check"]
 description = "Run the Markdown standards CI gate"
-depends = ["md:lint", "md:test", "md:links", "md:typos"]
+depends = ["md:fmt:check", "md:lint", "md:test", "md:links", "md:typos"]
 
 [tasks."md:standards:check:deep"]
 description = "Run the Markdown CI gate plus external link and dependency checks"

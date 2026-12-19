@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.24.2/schema/markdownlint-cli2-config-schema.json",
+  "$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.25.0/schema/markdownlint-cli2-config-schema.json",
   "globs": ["**/*.{md,mdx}"],
   "gitignore": true,
   "ignores": [
@@ -43,7 +43,6 @@
     "MD001": true,
     "MD003": { "style": "atx" },
     "MD018": true,
-    "MD019": true,
     "MD024": true,
     "MD025": { "front_matter_title": "" },
     "MD041": { "front_matter_title": "" },

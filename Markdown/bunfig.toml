@@ -1,0 +1,35 @@
+[fmt]
+# bun fmt can move the children of an MDX element out of it, so MDX stays as
+# written. The directories are the generated and vendored trees markdownlint
+# skips.
+ignorePatterns = [
+  "*.mdx",
+  ".build/",
+  ".cache/",
+  ".git/",
+  ".godot/",
+  ".gradle/",
+  ".kotlin/",
+  ".lua_modules/",
+  ".next/",
+  ".nuxt/",
+  ".stack-work/",
+  ".svelte-kit/",
+  ".turbo/",
+  ".vite/",
+  ".zig-cache/",
+  "_build/",
+  "build/",
+  "coverage/",
+  "deps/",
+  "dist/",
+  "dist-newstyle/",
+  "node_modules/",
+  "out/",
+  "sbom/",
+  "target/",
+  "vendor/",
+  "zig-cache/",
+  "zig-out/",
+  "zig-pkg/",
+]

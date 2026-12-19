@@ -39,6 +39,7 @@ task_fragment = "20-markdown.toml"
 mirror = [
   ".markdownlint-cli2.jsonc",
   "AGENTS.md",
+  "bunfig.toml",
   "content/example.mdx",
   "docs/example.md",
   "lychee.toml",

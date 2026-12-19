@@ -136,9 +136,10 @@ The TypeScript task file is Bun-only. If a project uses pnpm, Yarn, or npm,
 replace it with a project-specific task file. The workflow exposes separate
 Effect diagnostics and agent-oriented overview tasks.
 
-The Markdown fragment uses markdownlint to check document structure, optional
-YAML metadata, and statically readable MDX. It checks local links offline. Use `md:standards:check:deep` for
-external links and the tooling dependency audit.
+The Markdown fragment formats Markdown with `bun fmt` and uses markdownlint to
+check document structure, optional YAML metadata, and statically readable MDX.
+It checks local links offline. Use `md:standards:check:deep` for external links
+and the tooling dependency audit.
 
 The C# template enables locked package restore in project MSBuild properties:
 package locks are created by default, and CI restore runs in locked mode. Lint

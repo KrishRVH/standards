@@ -1,23 +1,26 @@
 # Markdown for agent ingestion
 
 Use this profile for instructions and reference documents an agent reads from a
-checkout. It checks the structure of Markdown and the statically readable
-subset of MDX.
+checkout. It formats Markdown and checks the structure of Markdown and the
+statically readable subset of MDX.
 
 ## Adopt the profile
 
 1. Merge the [Markdown instructions](AGENTS.md) into the adopting project's
    agent guide.
 2. From this profile, copy [.markdownlint-cli2.jsonc](.markdownlint-cli2.jsonc),
-   [lychee.toml](lychee.toml), [typos.toml](typos.toml), and the files in
-   [scripts/](scripts/) to the same paths under the adopting project's root.
+   [bunfig.toml](bunfig.toml), [lychee.toml](lychee.toml),
+   [typos.toml](typos.toml), and the files in [scripts/](scripts/) to the same
+   paths under the adopting project's root. When the project already has a
+   `bunfig.toml`, merge the `[fmt]` ignore patterns into it.
 3. Merge the scripts, dependencies, and overrides from this profile's
    [package.json](package.json) into the project's `package.json`. Copy the
    [Markdown mise tasks](../Mise/conf.d/20-markdown.toml) to
    `.config/mise/conf.d/20-markdown.toml` in the project.
 4. From the project root, run `mise run md:lock`, commit `bun.lock`, and run
    `mise run md:standards:check`. A zero exit status means the sources pass
-   the structural, metadata, local link, spelling, and policy checks.
+   the formatting, structural, metadata, local link, spelling, and policy
+   checks.
 
 ## Source contract
 
@@ -35,16 +38,21 @@ See the [Markdown example](docs/example.md) and the [MDX example](content/exampl
 
 YAML frontmatter is optional. When supplied, it must be a mapping with unique
 keys. An agent can read the visible title and section path without consulting
-metadata. The gate leaves prose wrapping, table alignment, and highlighting
-themes to the author. Review a procedure by reading only that section of the
-source. Can an agent tell where to run the command, what to run, and which
-result confirms success?
+metadata. `bun fmt` lays out lists, emphasis, tables, and the fenced code it
+can format in Markdown; MDX, prose wrapping, and highlighting themes stay with
+the author. Review a procedure by reading only that section of the source. Can
+an agent tell where to run the command, what to run, and which result confirms
+success?
 
 ## Run the checks
 
-- `mise run md:standards` applies structural fixes supported by markdownlint.
-- `mise run md:standards:check` validates the documents and exercises the
-  policy on valid and invalid inputs. Configure exceptions in
+- `mise run md:standards` applies structural fixes supported by markdownlint,
+  then formats Markdown with `bun fmt`. The formatter follows the project's
+  formatter options and `.editorconfig`, so fenced code keeps the project's
+  style. It skips MDX, because it can move the children of an MDX element out
+  of the element.
+- `mise run md:standards:check` checks formatting, validates the documents, and
+  exercises the policy on valid and invalid inputs. Configure exceptions in
   the [Markdown lint config](.markdownlint-cli2.jsonc) with their scope and
   rationale.
 - `mise run md:standards:check:deep` also checks external links and audits
