@@ -329,14 +329,14 @@ function mutationReport(
 ) {
   return {
     config: {
-      bun: { timeout: options.bunTimeout ?? 60000 },
+      bun: { timeout: options.bunTimeout ?? 60_000 },
       concurrency: options.concurrency ?? 4,
       force: options.force ?? true,
       ignoreStatic: options.ignoreStatic ?? false,
       inPlace: options.inPlace ?? false,
       incremental: options.incremental ?? true,
       mutator: { excludedMutations: options.excludedMutations ?? [] },
-      timeoutMS: options.timeoutMS ?? 30000,
+      timeoutMS: options.timeoutMS ?? 30_000,
     },
     files: {
       'src/example.ts': {
@@ -539,7 +539,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
         accepted: false,
         mode: 'full',
         name: 'short-bun-timeout',
-        report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { bunTimeout: 10000 }),
+        report: mutationReport([{ status: 'Killed', testsCompleted: 1 }], { bunTimeout: 10_000 }),
       },
       {
         accepted: false,
@@ -583,7 +583,7 @@ test('the mutation report gate distinguishes fresh full evidence from compatible
 test('the install age gate has no exceptions', async () => {
   const config = Bun.TOML.parse(await Bun.file(new URL('../../bunfig.toml', import.meta.url)).text());
 
-  expect(config).toHaveProperty('install.minimumReleaseAge', 259200);
+  expect(config).toHaveProperty('install.minimumReleaseAge', 259_200);
   expect(config).not.toHaveProperty('install.minimumReleaseAgeExcludes');
 });
 
@@ -628,9 +628,9 @@ const fakeStryker = [
 ].join('\n');
 
 test('each mutation lane publishes only a checked report and cleans up only after a passing run', async () => {
-  const lane = Schema.Struct({ run: Schema.String });
+  const laneTask = Schema.Struct({ run: Schema.String });
   const { tasks } = Schema.decodeUnknownSync(
-    Schema.Struct({ tasks: Schema.Struct({ 'ts:mutants': lane, 'ts:mutants:diff': lane }) }),
+    Schema.Struct({ tasks: Schema.Struct({ 'ts:mutants': laneTask, 'ts:mutants:diff': laneTask }) }),
   )(await taskConfiguration());
   const accepted = mutationReport([{ status: 'Killed', testsCompleted: 1 }]);
   const rejected = mutationReport([{ status: 'Killed', testsCompleted: 1 }], { inPlace: true });

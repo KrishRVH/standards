@@ -25,8 +25,8 @@ assert.deepEqual(
   'Stryker must apply every mutator; none may be excluded.',
 );
 assert.equal(report.config.concurrency, 4, 'Stryker must use exactly four mutation workers.');
-assert.equal(report.config.timeoutMS, 30000, 'Stryker core must use 30 seconds of absolute timeout deviation.');
-assert.equal(report.config.bun?.timeout, 60000, 'The Bun test runner must give the dry run a 60-second budget.');
+assert.equal(report.config.timeoutMS, 30_000, 'Stryker core must use 30 seconds of absolute timeout deviation.');
+assert.equal(report.config.bun?.timeout, 60_000, 'The Bun test runner must give the dry run a 60-second budget.');
 assert.ok(total > 0, 'Stryker report contains no mutants.');
 
 const maximumTimeouts = Math.max(1, Math.floor(total / 100));

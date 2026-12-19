@@ -12,7 +12,9 @@ function parseTargetArgument(argument: string): { readonly id: string; readonly 
     : { id: argument.slice(0, separator), url: argument.slice(separator + 1) };
 }
 
-const main = checkEndpoints({ endpoints: globalThis.Bun.argv.slice(2).map(parseTargetArgument) }).pipe(
+const main = checkEndpoints({
+  endpoints: globalThis.Bun.argv.slice(2).map((argument) => parseTargetArgument(argument)),
+}).pipe(
   Effect.provide(EndpointProbe.layer),
   Effect.mapError(projectCheckFailure),
   Effect.flatMap((results) => encodeEndpointResults(results).pipe(Effect.mapError(projectEncodingFailure))),

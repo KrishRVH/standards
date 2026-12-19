@@ -123,7 +123,7 @@ test('timeout remains distinct from local transport failure', async () => {
       );
 
       yield* Effect.promise(() => started.promise);
-      yield* waitForScheduledSleep(1_000);
+      yield* waitForScheduledSleep(1000);
       yield* TestClock.adjust(Duration.seconds(1));
       return yield* Fiber.await(fiber);
     }).pipe(Effect.provide(testClockLayer)),
@@ -207,7 +207,7 @@ test('timeout and interruption abort response-body work after headers arrive', a
             yield* Fiber.interrupt(fiber);
             return yield* Fiber.await(fiber);
           }
-          yield* waitForScheduledSleep(1_000);
+          yield* waitForScheduledSleep(1000);
           yield* TestClock.adjust(Duration.seconds(1));
           return yield* Fiber.await(fiber);
         }).pipe(Effect.provide(testClockLayer)),

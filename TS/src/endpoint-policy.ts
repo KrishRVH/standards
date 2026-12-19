@@ -30,11 +30,11 @@ export interface CheckedPolicy {
 
 export const defaultCheckPolicy: CheckPolicyInput = {
   allowedOrigins: ['https://example.com'],
-  attemptTimeoutMilliseconds: 2_000,
+  attemptTimeoutMilliseconds: 2000,
   concurrency: 4,
   retries: 2,
   retryDelayMilliseconds: 100,
-  totalDeadlineMilliseconds: 7_000,
+  totalDeadlineMilliseconds: 7000,
 };
 
 function normalizeAllowedOrigin(input: string): string | undefined {

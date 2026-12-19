@@ -22,7 +22,7 @@ const routedGuides = [
 test('the always-loaded guide remains compact and exposes all boundary routes', async () => {
   const guide = await readProjectFile('AGENTS.md');
   const words = guide.match(/\S+/gu) ?? [];
-  expect(words.length).toBeLessThanOrEqual(1_200);
+  expect(words.length).toBeLessThanOrEqual(1200);
 
   for (const path of routedGuides) {
     expect(guide).toContain(`](${path})`);

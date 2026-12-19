@@ -18,7 +18,7 @@ test('BunRuntime SIGTERM interrupts main, finalizes its scope, and exits with th
     if (child.exitCode === null) {
       child.kill('SIGKILL');
     }
-  }, 5_000);
+  }, 5000);
 
   try {
     while (!stdout.includes('HANDLERS_READY\n')) {
@@ -44,7 +44,7 @@ test('BunRuntime SIGTERM interrupts main, finalizes its scope, and exits with th
     expect(backstopTriggered).toBe(false);
     // effect 4 runMain's default teardown maps an interruption-only Exit to 130.
     expect(exitCode).toBe(130);
-    expect(stdout.trim().split(/\r?\n/)).toEqual(['ACQUIRED', 'HANDLERS_READY', 'FINALIZED']);
+    expect(stdout.trim().split(/\r?\n/u)).toEqual(['ACQUIRED', 'HANDLERS_READY', 'FINALIZED']);
     expect(await stderrText).toBe('');
   } finally {
     clearTimeout(backstop);

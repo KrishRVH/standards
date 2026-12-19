@@ -18,7 +18,9 @@ const makeController = () => {
   const failures: Cause.Cause<unknown>[] = [];
 
   return {
-    controller: makeOperationController((cause) => failures.push(cause)),
+    controller: makeOperationController((cause) => {
+      failures.push(cause);
+    }),
     failures,
   };
 };
@@ -137,7 +139,9 @@ test('owner interruption revokes a replacement waiting for the old finalizer', a
       replacementStarted = true;
       return 'stale replacement';
     }),
-    (value) => published.push(value),
+    (value) => {
+      published.push(value);
+    },
   );
   await finalizing.promise;
   controller.interrupt();
@@ -164,7 +168,9 @@ test('a nearly completed old operation cannot publish after replacement revokes 
 
       return oldCompletion.promise.finally(() => oldFinished.resolve(undefined));
     }),
-    (value) => published.push(value),
+    (value) => {
+      published.push(value);
+    },
   );
   await oldStarted.promise;
 
@@ -173,7 +179,9 @@ test('a nearly completed old operation cannot publish after replacement revokes 
       replacementStarted.resolve(undefined);
       return 'new-result';
     }),
-    (value) => published.push(value),
+    (value) => {
+      published.push(value);
+    },
   );
   oldCompletion.resolve('old-result');
 

@@ -48,7 +48,7 @@ test('a signal-ignorant promise continues after its Effect times out', async () 
     const fiber = yield* Effect.forkChild(operation);
 
     yield* Deferred.await(started);
-    yield* waitForScheduledSleep(1_000);
+    yield* waitForScheduledSleep(1000);
     yield* TestClock.adjust('1 second');
 
     return yield* Fiber.await(fiber);
@@ -84,7 +84,7 @@ test('one clock adjustment wakes a sleep registered after several scheduler hops
         }),
       );
 
-      yield* waitForScheduledSleep(1_000);
+      yield* waitForScheduledSleep(1000);
       yield* TestClock.adjust('2 seconds');
       yield* Fiber.interrupt(fiber);
 
@@ -123,7 +123,7 @@ test('timeout inside retry gives every attempt a budget and includes backoff', a
       );
 
       yield* Deferred.await(firstAttemptStarted);
-      yield* waitForScheduledSleep(1_000);
+      yield* waitForScheduledSleep(1000);
       yield* TestClock.adjust('4 seconds');
 
       return {
@@ -133,7 +133,7 @@ test('timeout inside retry gives every attempt a budget and includes backoff', a
     }).pipe(Effect.provide(testClockLayer)),
   );
 
-  expect(result.starts).toEqual([0, 1_500, 3_000]);
+  expect(result.starts).toEqual([0, 1500, 3000]);
   expect(Exit.isFailure(result.exit)).toBe(true);
   if (Exit.isFailure(result.exit)) {
     expect(Option.getOrThrow(Cause.findErrorOption(result.exit.cause))._tag).toBe('AttemptBudgetExceeded');
@@ -170,7 +170,7 @@ test('timeout outside retry caps the workflow and interrupts retry sleep', async
       const fiber = yield* Effect.forkChild(workflow);
 
       yield* Deferred.await(firstAttemptStarted);
-      yield* waitForScheduledSleep(1_000);
+      yield* waitForScheduledSleep(1000);
       yield* TestClock.adjust('2500 millis');
 
       return {
@@ -181,7 +181,7 @@ test('timeout outside retry caps the workflow and interrupts retry sleep', async
     }).pipe(Effect.provide(testClockLayer)),
   );
 
-  expect(result.starts).toEqual([0, 1_000, 2_000]);
+  expect(result.starts).toEqual([0, 1000, 2000]);
   expect(result.retryInterrupted).toBe(true);
   expect(Exit.isFailure(result.exit)).toBe(true);
   if (Exit.isFailure(result.exit)) {

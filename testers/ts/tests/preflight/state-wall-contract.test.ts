@@ -571,7 +571,7 @@ const strictOptionCases: readonly {
     name: 'a no-break space in a comment',
     path: 'src/lint-probe.ts',
     ruleId: 'no-irregular-whitespace',
-    source: '// a\u00a0b\nexport const value = 1;\n',
+    source: '// a\u00A0b\nexport const value = 1;\n',
   },
   {
     name: 'a literal toggle in tooling JavaScript',

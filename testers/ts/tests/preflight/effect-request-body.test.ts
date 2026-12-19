@@ -158,7 +158,7 @@ test('interrupting a stalled read attempts cancellation and releases ownership',
       },
       pull() {
         readStarted.resolve(undefined);
-        return new Promise<undefined>(() => undefined);
+        return Promise.withResolvers<undefined>().promise;
       },
     },
     { highWaterMark: 0 },
@@ -215,7 +215,7 @@ test('a stalled cancellation uses the explicit zero-wait cleanup policy', async 
     {
       cancel() {
         cancellationStarted.resolve(undefined);
-        return new Promise<void>(() => undefined);
+        return Promise.withResolvers<undefined>().promise;
       },
       start(controller) {
         controller.enqueue(new Uint8Array([1, 2, 3, 4]));
@@ -249,7 +249,7 @@ test('request abort remains interruption rather than an ordinary body failure', 
       },
       pull() {
         readStarted.resolve(undefined);
-        return new Promise<undefined>(() => undefined);
+        return Promise.withResolvers<undefined>().promise;
       },
     },
     { highWaterMark: 0 },

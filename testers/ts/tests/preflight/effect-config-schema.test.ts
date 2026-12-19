@@ -49,7 +49,7 @@ test('loads nested typed configuration once and keeps secrets redacted', async (
   expect(first.value.baseUrl.href).toBe('https://api.example.test/');
   expect(first.value.port).toBe(9090);
   expect(first.value.serviceName).toBe('endpoint-checker');
-  expect(Duration.toMillis(first.value.requestTimeout)).toBe(2_000);
+  expect(Duration.toMillis(first.value.requestTimeout)).toBe(2000);
   expect(Option.isNone(first.value.region)).toBe(true);
   expect(JSON.stringify(first.value.token)).toBe('"<redacted>"');
 });

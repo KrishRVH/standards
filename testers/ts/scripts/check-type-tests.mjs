@@ -16,7 +16,7 @@ const output = `${result.stdout}${result.stderr}`;
 assert.notEqual(result.status, 0, 'The negative type fixtures unexpectedly compiled.');
 
 const diagnostics = Array.from(
-  output.matchAll(/^(type-tests\/[^\n(]+)\((\d+),(\d+)\): error TS(\d+):/gm),
+  output.matchAll(/^(type-tests\/[^\n(]+)\((\d+),(\d+)\): error TS(\d+):/gmu),
   ([, file, line, column, code]) => ({
     code: Number(code),
     column: Number(column),
@@ -48,5 +48,5 @@ assert.deepEqual(diagnostics, [
     line: 8,
   },
 ]);
-assert.match(output, /Type 'RateLimited' is not assignable to type 'never'\./);
-assert.match(output, /Property 'origin' is missing in type/);
+assert.match(output, /Type 'RateLimited' is not assignable to type 'never'\./u);
+assert.match(output, /Property 'origin' is missing in type/u);

@@ -784,14 +784,14 @@ test('total deadline interrupts retry sleep and returns no partial batch', async
       });
       const fiber = yield* checkEndpoints(oneTarget(), {
         ...defaultCheckPolicy,
-        attemptTimeoutMilliseconds: 2_000,
+        attemptTimeoutMilliseconds: 2000,
         retries: 5,
-        retryDelayMilliseconds: 1_000,
+        retryDelayMilliseconds: 1000,
         totalDeadlineMilliseconds: 250,
       }).pipe(Effect.provide(probe), Effect.forkChild);
 
       yield* Deferred.await(firstAttempt);
-      yield* waitForScheduledSleep(1_000);
+      yield* waitForScheduledSleep(1000);
       yield* TestClock.adjust('250 millis');
 
       return { attempts, exit: yield* Fiber.await(fiber) };

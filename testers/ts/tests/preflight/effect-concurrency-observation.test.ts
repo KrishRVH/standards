@@ -49,6 +49,6 @@ test('result outcome mode runs every task and preserves input order', async () =
     Result.isFailure(outcome) ? { failure: outcome.failure } : { success: outcome.success },
   );
 
-  expect([...result.ran].sort()).toEqual([0, 1, 2]);
+  expect(result.ran.toSorted((left, right) => left - right)).toEqual([0, 1, 2]);
   expect(projected).toEqual([{ failure: 'rejected-0' }, { success: 'accepted-1' }, { failure: 'rejected-2' }]);
 });

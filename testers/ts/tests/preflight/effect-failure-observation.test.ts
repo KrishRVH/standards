@@ -151,15 +151,16 @@ test('a handled domain rejection is not automatically observed as a server failu
   expect(observed).toEqual([]);
 });
 
+const impossibleExpectedFailure = (_failure: never): SafeFailureDiagnostic => {
+  throw new Error('An expected failure projector was called for a Cause without a typed failure.');
+};
+
 test('interruption is not observed as provider failure and defects keep a separate safe class', async () => {
   const observed: SafeFailureDiagnostic[] = [];
   const observe = (diagnostic: SafeFailureDiagnostic) =>
     Effect.sync(() => {
       observed.push(diagnostic);
     });
-  const impossibleExpectedFailure = (_failure: never): SafeFailureDiagnostic => {
-    throw new Error('An expected failure projector was called for a Cause without a typed failure.');
-  };
 
   await Effect.runPromiseExit(
     observeFailureAtBoundary(Effect.interrupt, impossibleExpectedFailure, observe, 'provider.request'),

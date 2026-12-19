@@ -36,7 +36,7 @@ const actual = report.diagnostics
     line: diagnostic.line,
     name: diagnostic.name,
   }))
-  .sort(compareLocations);
+  .toSorted(compareLocations);
 
 const at = (fixture, line, column, name) => ({
   column,
@@ -116,7 +116,7 @@ const guidanceByDiagnostic = {
   unknownInEffectCatch: 'EFF-002 docs/effect/enforcement.md#eff-002--precise-application-channels',
   unsafeEffectTypeAssertion: 'EFF-003 docs/effect/enforcement.md#eff-003--accurate-exported-effect-contracts',
 };
-const expectedNames = [...new Set(expected.map(({ name }) => name))].sort();
+const expectedNames = [...new Set(expected.map(({ name }) => name))].toSorted();
 const missingGuidance = expectedNames.filter((name) => guidanceByDiagnostic[name] === undefined);
 
 assert.deepEqual(missingGuidance, [], 'Every blocking diagnostic needs a direct local rule reference.');
@@ -124,7 +124,7 @@ assert.deepEqual(missingGuidance, [], 'Every blocking diagnostic needs a direct 
 const describeLocation = ({ column, file, line, name }) => `${file}:${String(line)}:${String(column)} ${name}`;
 // The locations of `from` that `other` lacks, counting repeats.
 const locationsMissingFrom = (other, from) => {
-  const remaining = other.map(describeLocation);
+  const remaining = other.map((location) => describeLocation(location));
 
   return from.filter((location) => {
     const index = remaining.indexOf(describeLocation(location));
@@ -156,8 +156,8 @@ const fixtureDirectory = new URL('../effect-diagnostics/fixtures/', import.meta.
 const triggerFiles = (await readdir(fixtureDirectory))
   .filter((file) => file.endsWith('.ts'))
   .map((file) => `effect-diagnostics/fixtures/${file}`)
-  .sort();
-const diagnosedFiles = [...new Set(actual.map(({ file }) => file))].sort();
+  .toSorted();
+const diagnosedFiles = [...new Set(actual.map(({ file }) => file))].toSorted();
 
 assert.deepEqual(diagnosedFiles, triggerFiles, 'Every invalid fixture must produce a blocking diagnostic.');
 

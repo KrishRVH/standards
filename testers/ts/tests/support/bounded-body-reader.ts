@@ -38,23 +38,26 @@ type BodyReadResult = Awaited<ReturnType<BodyReader['read']>>;
 const readChunk = (reader: BodyReader, signal: AbortSignal): Effect.Effect<BodyReadResult, BodyReadFailed> =>
   Effect.callback<BodyReadResult, BodyReadFailed>((resume) => {
     let settled = false;
-    let onAbort = (): void => undefined;
+    const listener = new AbortController();
     const complete = (result: Effect.Effect<BodyReadResult, BodyReadFailed>): void => {
       if (settled) {
         return;
       }
       settled = true;
-      signal.removeEventListener('abort', onAbort);
+      listener.abort();
       resume(result);
-    };
-    onAbort = (): void => {
-      complete(Effect.interrupt);
     };
 
     if (signal.aborted) {
-      onAbort();
+      complete(Effect.interrupt);
     } else {
-      signal.addEventListener('abort', onAbort, { once: true });
+      signal.addEventListener(
+        'abort',
+        () => {
+          complete(Effect.interrupt);
+        },
+        { once: true, signal: listener.signal },
+      );
       void reader.read().then(
         (result) => {
           complete(Effect.succeed(result));
@@ -66,7 +69,7 @@ const readChunk = (reader: BodyReader, signal: AbortSignal): Effect.Effect<BodyR
     }
 
     return Effect.sync(() => {
-      signal.removeEventListener('abort', onAbort);
+      listener.abort();
     });
   });
 
@@ -141,7 +144,7 @@ const validateDeclaredLength = (
   if (rawLength === null) {
     return Effect.void;
   }
-  if (!/^(?:0|[1-9]\d*)$/.test(rawLength)) {
+  if (!/^(?:0|[1-9]\d*)$/u.test(rawLength)) {
     return Effect.fail(new InvalidDeclaredContentLength());
   }
 

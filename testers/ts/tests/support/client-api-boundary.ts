@@ -86,11 +86,11 @@ const malformedErrorResponse = (): ClientApiFailure => ({
 const maximumRetryAfterMillis = 300_000;
 
 const parseRetryAfterMillis = (header: string | null): number | undefined => {
-  if (header === null || !/^(?:0|[1-9]\d*)$/.test(header)) {
+  if (header === null || !/^(?:0|[1-9]\d*)$/u.test(header)) {
     return undefined;
   }
 
-  return Math.min(Number(header) * 1_000, maximumRetryAfterMillis);
+  return Math.min(Number(header) * 1000, maximumRetryAfterMillis);
 };
 
 const projectWireError = (response: Response, error: WireError): ClientApiFailure => {

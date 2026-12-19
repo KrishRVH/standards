@@ -45,6 +45,6 @@ export default {
   concurrency: 4,
   reporters: ['clear-text', 'progress'],
   thresholds: { high: 80, low: 60, break: 100 },
-  timeoutMS: 30000,
-  bun: { timeout: 60000 },
+  timeoutMS: 30_000,
+  bun: { timeout: 60_000 },
 };

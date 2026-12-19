@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cwd, exit, stderr } from 'node:process';
 
-import ts from 'typescript';
+import { createSourceFile, isJSDoc, ScriptTarget, SyntaxKind } from 'typescript';
 
 const root = cwd();
 const sourceExtensions = new Set(['.cjs', '.cts', '.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx']);
@@ -102,17 +102,19 @@ function directiveViolation({ type, value }) {
  * regular expressions, and JSX text is never mistaken for one.
  */
 function commentsIn(source, fileName) {
-  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const sourceFile = createSourceFile(fileName, source, ScriptTarget.Latest, true);
   const comments = [];
   const visit = (node) => {
     // JSX text holds no comments, even where its text looks like one.
-    if (node.kind === ts.SyntaxKind.JsxText) {
+    if (node.kind === SyntaxKind.JsxText) {
       return;
     }
     // A JSDoc node restates a comment that is already the trivia of the token it documents.
-    const children = node.getChildren(sourceFile).filter((child) => !ts.isJSDoc(child));
+    const children = node.getChildren(sourceFile).filter((child) => !isJSDoc(child));
     if (children.length > 0) {
-      children.forEach(visit);
+      for (const child of children) {
+        visit(child);
+      }
       return;
     }
 
@@ -158,7 +160,7 @@ function violationsFor(source, fileName) {
 }
 
 const violations = [];
-for (const file of (await sourceFiles(root)).sort()) {
+for (const file of (await sourceFiles(root)).toSorted()) {
   violations.push(...violationsFor(await readFile(file, 'utf8'), path.relative(root, file)));
 }
 

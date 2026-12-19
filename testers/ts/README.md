@@ -244,10 +244,14 @@ compiler's `erasableSyntaxOnly` keeps source syntax erasable, so the transpiler
 owns the JavaScript output; a negative type fixture proves it rejects an enum, a
 namespace with values, and a parameter property.
 
-`[lint.rules]` pins ESLint's recommended rules as errors on top of Bun's
-default rule set, so a change in those defaults cannot drop one. Bun fills each
-option a rule leaves unset with its own default, and some of those defaults are
-looser than ESLint's, such as exempting short-circuit expressions or caught
+`[lint.categories]` runs every rule in Bun's correctness, suspicious, pedantic,
+and perf categories as an error, and `typeAware` adds the recommended rules
+that need types. `[lint.rules]` adds rules from outside those categories and
+turns off, each with its reason, the few category rules that fight an Effect
+idiom, such as `_tag` or a deliberate `undefined`. A Bun upgrade can move a
+rule between categories, so compare `bun lint --print-config` output across
+one. Bun fills each option a rule leaves unset with its own default, and some
+of those defaults are looser than ESLint's, such as exempting short-circuit expressions or caught
 errors named with a leading underscore. The config sets ESLint's stricter option
 in each such case, and a contract test proves that each one still fires.
 `eslint-plugin-regexp` and the project-local rules in
