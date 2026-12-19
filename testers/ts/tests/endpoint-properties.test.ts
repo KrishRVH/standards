@@ -4,13 +4,13 @@
  */
 import { expect, test } from 'bun:test';
 import { Cause, Duration, Effect, Exit, Option } from 'effect';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { decodeCheckPolicy, defaultCheckPolicy } from '../src/endpoint-policy.js';
 
 test('valid bounded policies decode with exact durations and normalized unique origins', async () => {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.record({
         attemptTimeoutMilliseconds: fc.integer({ min: 1, max: 3_600_000 }),
         concurrency: fc.integer({ min: 1, max: 16 }),
@@ -52,7 +52,7 @@ test('valid bounded policies decode with exact durations and normalized unique o
 
 test('origins with either credential half, paths, queries, or non-https schemes are rejected', async () => {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.domain(),
       fc.constantFrom('username', 'password', 'http', 'path', 'query'),
       async (domain, defect) => {
