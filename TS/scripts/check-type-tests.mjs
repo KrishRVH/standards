@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { execPath } from 'node:process';
-import { URL, fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const compiler = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
 const project = fileURLToPath(new URL('../type-tests/tsconfig.json', import.meta.url));
 
-const result = spawnSync(execPath, [compiler, '-p', project, '--pretty', 'false'], { cwd: root, encoding: 'utf8' });
+const result = spawnSync(execPath, ['check', '--no-script', '--no-pretty', '--project', project], {
+  cwd: root,
+  encoding: 'utf8',
+});
 
 const output = `${result.stdout}${result.stderr}`;
 
@@ -40,7 +42,7 @@ assert.deepEqual(diagnostics, [
     line: 17,
   },
   {
-    code: 2345,
+    code: 2741,
     column: 108,
     file: 'type-tests/unchecked-endpoint-target.ts',
     line: 8,

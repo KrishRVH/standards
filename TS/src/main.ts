@@ -1,7 +1,7 @@
 import { runMain } from '@effect/platform-bun/BunRuntime';
 import { Console, Effect } from 'effect';
 
-import { EndpointProbe, checkEndpoints } from './endpoint-checker.js';
+import { checkEndpoints, EndpointProbe } from './endpoint-checker.js';
 import { encodeEndpointResults, projectCheckFailure, projectEncodingFailure } from './endpoint-contracts.js';
 
 function parseTargetArgument(argument: string): { readonly id: string; readonly url: string } {

@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test';
 import { Cause, Data, Effect, Exit, Option } from 'effect';
 
 import {
-  type OperationalFailure,
-  type SafeFailureDiagnostic,
   observeFailureAtBoundary,
+  type OperationalFailure,
   projectOperationalFailure,
+  type SafeFailureDiagnostic,
 } from '../support/failure-observation.js';
 
 class ProviderTimeout extends Data.TaggedError('ProviderTimeout')<{

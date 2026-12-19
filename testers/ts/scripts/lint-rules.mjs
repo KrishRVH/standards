@@ -973,5 +973,5 @@ const standardsPlugin = {
   },
 };
 
-// eslint-disable-next-line standards/no-default-export -- Oxlint and ESLint load this one plugin object through a default export.
+// eslint-disable-next-line standards/no-default-export -- bun lint loads this one plugin object through a default export.
 export default standardsPlugin;

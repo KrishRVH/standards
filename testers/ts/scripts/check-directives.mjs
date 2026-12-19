@@ -1,8 +1,8 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cwd, exit, stderr } from 'node:process';
 
-import tseslint from 'typescript-eslint';
+import ts from 'typescript';
 
 const root = cwd();
 const sourceExtensions = new Set(['.cjs', '.cts', '.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx']);
@@ -63,11 +63,6 @@ function directiveViolation({ type, value }) {
       return 'use only // eslint-disable-next-line <rule>[, <rule>] -- <reason>';
     }
 
-    const rules = match[1]?.split(',').map((rule) => rule.trim()) ?? [];
-    if (rules.some((rule) => rule.startsWith('@eslint-community/eslint-comments/'))) {
-      return 'the exception-protocol rules cannot suppress themselves';
-    }
-
     return undefined;
   }
 
@@ -101,24 +96,53 @@ function directiveViolation({ type, value }) {
   return undefined;
 }
 
+/**
+ * Every comment in the file, found as the trivia before each token of the
+ * compiler's syntax tree, so comment-like text inside strings, templates,
+ * regular expressions, and JSX text is never mistaken for one.
+ */
+function commentsIn(source, fileName) {
+  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const comments = [];
+  const visit = (node) => {
+    // JSX text holds no comments, even where its text looks like one.
+    if (node.kind === ts.SyntaxKind.JsxText) {
+      return;
+    }
+    // A JSDoc node restates a comment that is already the trivia of the token it documents.
+    const children = node.getChildren(sourceFile).filter((child) => !ts.isJSDoc(child));
+    if (children.length > 0) {
+      children.forEach(visit);
+      return;
+    }
+
+    const trivia = source.slice(node.pos, node.getStart(sourceFile));
+    for (const { 0: text, index } of trivia.matchAll(/\/\/[^\n\r\u{2028}\u{2029}]*|\/\*[\s\S]*?\*\//gu)) {
+      const start = node.pos + index;
+      comments.push({
+        line: sourceFile.getLineAndCharacterOfPosition(start).line + 1,
+        start,
+        type: text.startsWith('//') ? 'Line' : 'Block',
+        value: text.startsWith('//') ? text.slice(2) : text.slice(2, -2),
+      });
+    }
+  };
+  visit(sourceFile);
+
+  return comments;
+}
+
 function violationsFor(source, fileName) {
-  const { ast } = tseslint.parser.parseForESLint(source, {
-    comment: true,
-    filePath: fileName,
-    loc: true,
-    range: true,
-    sourceType: 'module',
-  });
   const violations = [];
 
   const commentBodyStarts = new Set();
 
-  for (const comment of ast.comments) {
+  for (const comment of commentsIn(source, fileName)) {
     const violation = directiveViolation(comment);
     if (violation !== undefined) {
-      violations.push(`${fileName}:${String(comment.loc.start.line)}: ${violation}`);
+      violations.push(`${fileName}:${String(comment.line)}: ${violation}`);
     }
-    commentBodyStarts.add(comment.range[0] + 2 + comment.value.search(/\S/u));
+    commentBodyStarts.add(comment.start + 2 + comment.value.search(/\S/u));
   }
 
   for (const { index } of source.matchAll(effectDirective)) {

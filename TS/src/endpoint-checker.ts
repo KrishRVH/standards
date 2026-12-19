@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Schedule } from 'effect';
 
 import {
   AttemptTimedOut,
+  decodeCheckRequest,
   type EndpointLocalFailure,
   EndpointNotAllowed,
   type EndpointOutcome,
@@ -12,7 +13,6 @@ import {
   ProbeTransportError,
   TransientProbeError,
   WorkflowDeadlineExceeded,
-  decodeCheckRequest,
 } from './endpoint-contracts.js';
 import { type CheckedPolicy, decodeCheckPolicy, defaultCheckPolicy } from './endpoint-policy.js';
 

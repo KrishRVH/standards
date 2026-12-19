@@ -137,13 +137,8 @@ const directiveCases: readonly {
   },
   {
     accepted: false,
-    name: 'self-suppressed exception controls',
-    source: '// eslint-disable-next-line @eslint-community/eslint-comments/no-use -- bypass the exception protocol.\n',
-  },
-  {
-    accepted: false,
-    name: 'inline-config self-disable exploit',
-    source: '/* eslint @eslint-community/eslint-comments/no-use: off -- disable the protocol itself. */\n',
+    name: 'inline rule configuration',
+    source: '/* eslint standards/no-global-mutation: off -- reconfigure the state wall inline. */\n',
   },
   {
     accepted: false,

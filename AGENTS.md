@@ -25,9 +25,8 @@ says:
 - `mise lock`: refresh the root mise lockfile after tool-version changes.
 - `mise run //testers/...:standards:check`: run every tester mini project
   through its standards CI gate; `//testers/...:standards` applies autofixes.
-- `mise run standards:check`: root secret scan and hygiene, then ESLint and
-  Prettier secondary validation, drift, Markdown, and Shell checks, plus every
-  fixture gate.
+- `mise run standards:check`: root secret scan and hygiene, then drift,
+  Markdown, and Shell checks, plus every fixture gate.
 
 Workstation tools and shell configuration follow host conventions. Keep prompt,
 history, navigation, and completion setup independent of mise. Shell activation

@@ -2,23 +2,29 @@
 # catch-all is deliberate: source-level mutation classifications and diagnostic
 # suppressions can live anywhere, so every change needs the named owner's review.
 # Enable the complete protected-branch checklist in README.md; CODEOWNERS alone
-# does not dismiss stale approvals or prevent bypass. Linter config patterns
-# are unanchored because a nested config can shadow the wall for its subtree.
+# does not dismiss stale approvals or prevent bypass. Lint and format config
+# patterns are unanchored because bun lint and bun fmt also read ESLint,
+# Oxlint, Prettier, and Oxfmt configs, and a nested one can shadow the wall for
+# its subtree.
 # If the mise task fragment (20-ts.toml) lives outside /.config/mise/, add its
 # path here.
 * @OWNER
+.eslintignore @OWNER
+.eslintrc* @OWNER
 .oxfmtrc.* @OWNER
 .oxlintrc.* @OWNER
+.prettierignore @OWNER
+.prettierrc* @OWNER
 eslint.config.* @OWNER
+oxlint.config.* @OWNER
+prettier.config.* @OWNER
 /.config/mise/ @OWNER
 /.github/ @OWNER
-/.prettierignore @OWNER
 /AGENTS.md @OWNER
 /bunfig.toml @OWNER
 /effect-diagnostics/tsconfig.json @OWNER
 /knip.jsonc @OWNER
 /package.json @OWNER
-/prettier.config.mjs @OWNER
 /scripts/ @OWNER
 /stryker.config.mjs @OWNER
 /tsconfig.json @OWNER

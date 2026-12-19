@@ -42,10 +42,12 @@ semantic suites, and locks together, so the profile lands on the new major
 with the same closed feedback loop. Evidence comes from Effect 4 alone: v3
 APIs, examples, and documentation describe a different runtime.
 
-The TypeScript pin follows its consumers: `typescript-eslint` and the Stryker
-Bun runner each cap the compiler version they accept, and
-`@effect/language-service` targets TypeScript 6. TypeScript 7 needs the
-separate `@effect/tsgo` language service. Upgrade the compiler when those
+The TypeScript pin follows its consumers: the Stryker Bun runner caps the
+compiler version it accepts, and `@effect/language-service` targets
+TypeScript 6. TypeScript 7 needs the separate `@effect/tsgo` language service.
+`bun check` and the type-aware rules of `bun lint` use Bun's built-in
+TypeScript 7 checker, so the pinned compiler serves the language service, the
+Stryker runner, and the directive scanner. Upgrade the compiler when those
 consumers support it and the full gate passes.
 
 ## Integrating into an existing project
@@ -137,26 +139,26 @@ migration guide maps it to the v4 form.
 service, its static `layer`, and errors from the canonical fixture. Its output is
 generated and is not committed.
 
-`ts:standards` runs the out-of-band directive check and Oxlint autofix before
-the final Oxfmt pass, so neither an exception bypass nor a lint fix can leave
-the tree green incorrectly. `ts:standards:check` runs lint, TypeScript,
+`ts:standards` runs the out-of-band directive check and `bun lint --fix`
+before the final `bun fmt` pass, so neither an exception bypass nor a lint fix
+can leave the tree green incorrectly. `ts:standards:check` runs lint, TypeScript,
 Effect diagnostics, expected diagnostics, formatting, deterministic
 unit/semantic/type-negative tests, randomized fast-check property tests,
 `bun audit --audit-level=low`, knip, and the full Stryker mutation sweep.
 
 Application source is compiler-owned and uses `.cts`, `.mts`, `.ts`, or `.tsx`;
-`jsx: preserve` keeps TSX inside the strict type gate. Oxlint state walls, knip,
+`jsx: preserve` keeps TSX inside the strict type gate. Lint state walls, knip,
 and Stryker use that same suffix set. First-party `.cjs`, `.js`, `.jsx`, and
 `.mjs` files under `src/` fail lint instead of silently escaping typechecking.
 The directive scanner covers all eight JavaScript-like suffixes so
 tooling and configuration files cannot bypass the exception protocol. It uses
-the existing TypeScript ESLint parser to identify comments outside the linter,
-including after template interpolation and inside JSX expressions. A lint
-directive cannot disable the exception protocol itself.
+the TypeScript compiler's parser to identify comments outside the linter,
+including after template interpolation and inside JSX expressions. Because the
+protocol runs outside the linter, no lint directive can disable it.
 
 The audit gate covers development dependencies and ignores no advisories; an
 advisory exception requires human approval. The overrides in `package.json`
-pin patched releases of `minimatch` and `qs` because lint and mutation tools
+pin patched releases of `minimatch` and `qs` because the mutation tools
 require affected versions. Remove each override when the dependency tree
 resolves a patched version on its own.
 
@@ -233,14 +235,33 @@ required jobs, but they do not replace this static and deterministic gate.
 
 ## Tooling choices
 
-The committed primary workflow is typed Oxlint plus Oxfmt. Oxlint runs its
-type-aware rules on the `oxlint-tsgolint` TypeScript 7 backend, while `tsc`
-stays authoritative for compilation and the Effect language service keeps its
-own diagnostics gate. The compiler's `erasableSyntaxOnly` keeps source syntax
-erasable, so the transpiler owns the JavaScript output; a negative type fixture
-proves it rejects an enum, a namespace with values, and a parameter property.
+The committed workflow is Bun-native: `bun lint` lints, `bun fmt` formats,
+and `bun check` type-checks. `bunfig.toml` configures the linter in `[lint]`
+and the formatter in `[fmt]`, and `tsconfig.json` configures the checker.
+`bun check` and the type-aware lint rules share Bun's built-in TypeScript 7
+checker, while the Effect language service keeps its own diagnostics gate. The
+compiler's `erasableSyntaxOnly` keeps source syntax erasable, so the transpiler
+owns the JavaScript output; a negative type fixture proves it rejects an enum, a
+namespace with values, and a parameter property.
 
-The primary lint config keeps `typescript/no-floating-promises` at
+`[lint.rules]` pins ESLint's recommended rules as errors on top of Bun's
+default rule set, so a change in those defaults cannot drop one. Bun fills each
+option a rule leaves unset with its own default, and some of those defaults are
+looser than ESLint's, such as exempting short-circuit expressions or caught
+errors named with a leading underscore. The config sets ESLint's stricter option
+in each such case, and a contract test proves that each one still fires.
+`eslint-plugin-regexp` and the project-local rules in
+`scripts/lint-rules.mjs` load through `[lint].plugins` and run in JavaScript.
+The regexp plugin declares ESLint as a peer, so the lockfile carries `eslint`
+although `bun lint` never runs it. Bun predefines browser, Node, and Bun
+globals in JavaScript files, so `no-undef` there rejects undeclared names but
+not a host global from the wrong runtime.
+
+`bun lint` and `bun fmt` also read ESLint, Oxlint, Prettier, and Oxfmt config
+files, including a nested one that changes the rules for its subtree. Keep
+those files out of the project; CODEOWNERS routes any that appear to the owner.
+
+The lint config keeps `@typescript-eslint/no-floating-promises` at
 `ignoreVoid: false`; writing `void runtime.runPromise(...)` is not accepted as
 background-task ownership. It also blocks narrowing and object-literal type
 assertions (`no-unsafe-type-assertion`, `consistent-type-assertions`): a value
@@ -283,21 +304,6 @@ cost and record which declaration mismatch becomes invisible.
 application-profile choices. Browser, React Native, and published-library
 projects need their own runtime/module/declaration overlay rather than
 weakening this one.
-
-ESLint plus Prettier remains a pinned secondary workflow for projects that need
-its ecosystem or editor compatibility. It shares the local semantic rules and
-the canonical `eslint-disable-next-line <rule> -- <reason>` exception syntax.
-Use `mise run ts:standards:secondary` and
-`mise run ts:standards:secondary:check` only after deliberately selecting that
-workflow.
-
-The catalog maintains and validates both lint-and-format workflows, but a
-copied profile's default gate runs only the primary workflow. The primary
-standards gate also owns type checks, tests, audits, knip, and mutation testing.
-Do not run both repair loops over one working tree. The catalog's root
-`standards:eslint-prettier:check` task proves that the secondary workflow
-accepts the canonical source, converges in scratch space, and then checks its
-own output.
 
 ## Runtime note
 

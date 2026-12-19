@@ -7,14 +7,14 @@ rules. Stable IDs are never reused.
 
 Rule levels and the exception process are defined in the agent guide. In the
 entries below, **TS** means TypeScript, **LS** the pinned Effect language
-service, **Lint** the shared rule contract enforced by primary Oxlint and
-secondary ESLint, **Neg** an isolated negative fixture, **Sem** a deterministic
-semantic test, and **Int** an integration test. `Partial` is not presented as
-complete enforcement. `Manual` names the remaining prose-only review
-obligation; each row flags it explicitly and it is never claimed as mechanical
-enforcement. **Version** names the pinned components whose behavior a rule
-depends on, so an upgrade shows which rules to verify again; `package.json`,
-the mise configuration, and the workflow own the version numbers.
+service, **Lint** the rule contract enforced by `bun lint`, **Neg** an isolated
+negative fixture, **Sem** a deterministic semantic test, and **Int** an
+integration test. `Partial` is not presented as complete enforcement. `Manual`
+names the remaining prose-only review obligation; each row flags it explicitly
+and it is never claimed as mechanical enforcement. **Version** names the pinned
+components whose behavior a rule depends on, so an upgrade shows which rules to
+verify again; `package.json`, the mise configuration, and the workflow own the
+version numbers.
 
 `(catalog)` marks an executable contract that lives in this catalog's tester
 fixture or governance check, not in the copyable profile. A fresh copy of the
@@ -61,8 +61,8 @@ or repository-host branch protection.
   owner and removal condition.
 - **Enforcement:** TS blocking; LS blocking; Lint blocking;
   Neg diagnostic fixture; Unit partial; Sem —; Int —; CI yes; Manual residual.
-- **Version:** TypeScript, the language service, Oxlint, oxlint-tsgolint, and
-  typescript-eslint.
+- **Version:** TypeScript, the language service, and Bun, which ships the linter
+  and checker.
 
 ## EFF-003 — Accurate exported Effect contracts
 
@@ -558,5 +558,5 @@ or repository-host branch protection.
 - **Enforcement:** TS blocking for exhaustion; LS —; Lint blocking for
   unsafe/object-literal/non-null assertions and switch exhaustiveness; Neg
   exhaustiveness fixture; Unit —; Sem —; Int —; CI yes; Manual modeling review.
-- **Version:** TypeScript, Oxlint, oxlint-tsgolint, and typescript-eslint; the
+- **Version:** TypeScript and Bun, which ships the linter and checker; the
   modeling rule itself is not version-specific.

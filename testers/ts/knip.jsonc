@@ -4,6 +4,9 @@
   "project": ["src/**/*.{cts,mts,ts,tsx}", "scripts/**/*.mjs", "tests/**/*.{cts,mts,ts,tsx}"],
   // Knip infers this package name from Stryker's `testRunner: "bun"`; the
   // actual runner plugin, @hughescr/stryker-bun-runner, is declared and used.
-  "ignoreDependencies": ["@stryker-mutator/bun-runner"],
+  // Knip reads only [test].preload from bunfig.toml, so it misses the
+  // regexp plugin package and the local rule plugin that [lint].plugins loads.
+  "ignoreDependencies": ["@stryker-mutator/bun-runner", "eslint-plugin-regexp"],
+  "ignoreIssues": { "scripts/lint-rules.mjs": ["exports"] },
   "includeEntryExports": true,
 }

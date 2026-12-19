@@ -607,7 +607,6 @@ def check_root_mise_config(profiles: dict[str, dict[str, object]]) -> list[str]:
         expected_check_run = [
             {
                 "tasks": [
-                    "standards:eslint-prettier:check",
                     "standards:drift",
                     "md:standards:check",
                     "shell:standards:check",

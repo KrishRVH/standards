@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { lintBatch } from '../support/oxlint-probe.js';
+import { lintBatch } from '../support/lint-probe.js';
 
 const probe = lintBatch();
 const rawRunFork = probe('const runtime = { runFork: () => 1 }; runtime.runFork();', 'src/UnsafeComponent.tsx');

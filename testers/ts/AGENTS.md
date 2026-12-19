@@ -34,8 +34,6 @@ orienting to services, layers, and errors. Select checks for the change:
 project's aggregate `mise run standards:check`, which includes
 `ts:standards:check`; report skipped checks and their reasons.
 Run `mise run ts:lock` after changing declared dependencies and commit the lock.
-Select one lint/format workflow; the [secondary workflow](README.md#tooling-choices)
-has its own repair tasks.
 
 ## Read when changing a boundary
 

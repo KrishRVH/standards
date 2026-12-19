@@ -2,14 +2,14 @@ import { expect, test } from 'bun:test';
 import { Cause, Effect, Exit, Option, Schema } from 'effect';
 
 import {
+  decodeCheckRequest,
+  encodeEndpointResults,
   type EndpointOutcome,
   EndpointResults,
   InvalidCheckPolicy,
-  WorkflowDeadlineExceeded,
-  decodeCheckRequest,
-  encodeEndpointResults,
   projectCheckFailure,
   projectEncodingFailure,
+  WorkflowDeadlineExceeded,
 } from '../src/endpoint-contracts.js';
 
 test('endpoint IDs reject invalid prefixes, suffixes, and lengths at the request boundary', async () => {

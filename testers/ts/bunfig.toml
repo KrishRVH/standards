@@ -11,3 +11,475 @@ minimumReleaseAge = 259200
 
 [test]
 onlyFailures = true
+
+[fmt]
+ignorePatterns = ["/.stryker-tmp/", "/reports/"]
+arrowParens = "always"
+bracketSameLine = false
+bracketSpacing = true
+embeddedLanguageFormatting = "auto"
+endOfLine = "lf"
+htmlWhitespaceSensitivity = "css"
+jsxSingleQuote = false
+printWidth = 120
+proseWrap = "preserve"
+quoteProps = "as-needed"
+semi = true
+singleAttributePerLine = false
+singleQuote = true
+sortPackageJson = false
+tabWidth = 2
+trailingComma = "all"
+useTabs = false
+
+[fmt.sortImports]
+newlinesBetween = false
+partitionByNewline = true
+
+[lint]
+ignorePatterns = [
+  "/.scratch/",
+  "/.stryker-tmp/",
+  "/artifacts/",
+  "/build/",
+  "/coverage/",
+  "/dist/",
+  "/effect-diagnostics/fixtures/",
+  "/out/",
+  "/reports/",
+  "/type-tests/",
+]
+plugins = ["eslint-plugin-regexp", { name = "standards", specifier = "./scripts/lint-rules.mjs" }]
+denyWarnings = true
+reportUnusedDisableDirectives = "error"
+
+# ESLint's recommended rules plus curly and the regexp plugin, pinned as errors
+# so a change in Bun's default rule set cannot silently drop one. Bun fills each
+# option a rule leaves unset with its own default, so every option where Bun's
+# default is looser than ESLint's is set explicitly. The caught-error pattern
+# "^$" matches no name, which keeps Bun's "^_" default from exempting one.
+[lint.rules]
+"constructor-super" = "error"
+"curly" = "error"
+"for-direction" = "error"
+"getter-return" = "error"
+"no-async-promise-executor" = "error"
+"no-case-declarations" = "error"
+"no-class-assign" = "error"
+"no-compare-neg-zero" = "error"
+"no-cond-assign" = "error"
+"no-const-assign" = "error"
+"no-constant-binary-expression" = ["error", { allowLiteralToggle = false }]
+"no-constant-condition" = "error"
+"no-control-regex" = "error"
+"no-debugger" = "error"
+"no-delete-var" = "error"
+"no-dupe-args" = "error"
+"no-dupe-class-members" = "error"
+"no-dupe-else-if" = "error"
+"no-dupe-keys" = "error"
+"no-duplicate-case" = "error"
+"no-empty" = "error"
+"no-empty-character-class" = "error"
+"no-empty-pattern" = ["error", { allowObjectPatternsAsParameters = false }]
+"no-empty-static-block" = "error"
+"no-ex-assign" = "error"
+"no-extra-boolean-cast" = "error"
+"no-fallthrough" = ["error", { commentPattern = "(?i:falls?\\s?through)" }]
+"no-func-assign" = "error"
+"no-global-assign" = "error"
+"no-import-assign" = "error"
+"no-invalid-regexp" = "error"
+"no-irregular-whitespace" = [
+  "error",
+  { skipComments = false, skipJSXText = false, skipRegExps = false, skipStrings = true, skipTemplates = false },
+]
+"no-loss-of-precision" = ["error", { ignoreDecimals = false }]
+"no-misleading-character-class" = "error"
+"no-new-native-nonconstructor" = "error"
+"no-nonoctal-decimal-escape" = "error"
+"no-obj-calls" = "error"
+"no-octal" = "error"
+"no-prototype-builtins" = "error"
+"no-redeclare" = "error"
+"no-regex-spaces" = "error"
+"no-self-assign" = "error"
+"no-setter-return" = "error"
+"no-shadow-restricted-names" = "error"
+"no-sparse-arrays" = "error"
+"no-this-before-super" = "error"
+"no-unassigned-vars" = "error"
+"no-unexpected-multiline" = "error"
+"no-unreachable" = "error"
+"no-unsafe-finally" = "error"
+"no-unsafe-negation" = "error"
+"no-unsafe-optional-chaining" = "error"
+"no-unused-labels" = "error"
+"no-unused-private-class-members" = "error"
+"no-unused-vars" = [
+  "error",
+  { argsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^$", ignoreRestSiblings = false, varsIgnorePattern = "^_" },
+]
+"no-useless-assignment" = "error"
+"no-useless-backreference" = "error"
+"no-useless-catch" = "error"
+"no-useless-escape" = "error"
+"no-with" = "error"
+"prefer-regex-literals" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"preserve-caught-error" = "error"
+"require-yield" = "error"
+"use-isnan" = "error"
+"valid-typeof" = "error"
+"regexp/confusing-quantifier" = "warn"
+"regexp/control-character-escape" = "error"
+"regexp/match-any" = "error"
+"regexp/negation" = "error"
+"regexp/no-contradiction-with-assertion" = "error"
+"regexp/no-dupe-characters-character-class" = "error"
+"regexp/no-dupe-disjunctions" = "error"
+"regexp/no-empty-alternative" = "warn"
+"regexp/no-empty-capturing-group" = "error"
+"regexp/no-empty-character-class" = "error"
+"regexp/no-empty-group" = "error"
+"regexp/no-empty-lookarounds-assertion" = "error"
+"regexp/no-empty-string-literal" = "error"
+"regexp/no-escape-backspace" = "error"
+"regexp/no-extra-lookaround-assertions" = "error"
+"regexp/no-invalid-regexp" = "error"
+"regexp/no-invisible-character" = "error"
+"regexp/no-lazy-ends" = "warn"
+"regexp/no-legacy-features" = "error"
+"regexp/no-misleading-capturing-group" = "error"
+"regexp/no-misleading-unicode-character" = "error"
+"regexp/no-missing-g-flag" = "error"
+"regexp/no-non-standard-flag" = "error"
+"regexp/no-obscure-range" = "error"
+"regexp/no-optional-assertion" = "error"
+"regexp/no-potentially-useless-backreference" = "warn"
+"regexp/no-super-linear-backtracking" = "error"
+"regexp/no-trivially-nested-assertion" = "error"
+"regexp/no-trivially-nested-quantifier" = "error"
+"regexp/no-unused-capturing-group" = "error"
+"regexp/no-useless-assertions" = "error"
+"regexp/no-useless-backreference" = "error"
+"regexp/no-useless-character-class" = "error"
+"regexp/no-useless-dollar-replacements" = "error"
+"regexp/no-useless-escape" = "error"
+"regexp/no-useless-flag" = "warn"
+"regexp/no-useless-lazy" = "error"
+"regexp/no-useless-non-capturing-group" = "error"
+"regexp/no-useless-quantifier" = "error"
+"regexp/no-useless-range" = "error"
+"regexp/no-useless-set-operand" = "error"
+"regexp/no-useless-string-literal" = "error"
+"regexp/no-useless-two-nums-quantifier" = "error"
+"regexp/no-zero-quantifier" = "error"
+"regexp/optimal-lookaround-quantifier" = "warn"
+"regexp/optimal-quantifier-concatenation" = "error"
+"regexp/prefer-character-class" = "error"
+"regexp/prefer-d" = "error"
+"regexp/prefer-plus-quantifier" = "error"
+"regexp/prefer-predefined-assertion" = "error"
+"regexp/prefer-question-quantifier" = "error"
+"regexp/prefer-range" = "error"
+"regexp/prefer-set-operation" = "error"
+"regexp/prefer-star-quantifier" = "error"
+"regexp/prefer-unicode-codepoint-escapes" = "error"
+"regexp/prefer-w" = "error"
+"regexp/simplify-set-operations" = "error"
+"regexp/sort-flags" = "error"
+"regexp/strict" = "error"
+"regexp/use-ignore-case" = "error"
+
+# Accessible component markup; the options match eslint-plugin-jsx-a11y's recommended preset.
+[[lint.overrides]]
+files = ["src/**/*.tsx"]
+
+[lint.overrides.rules]
+"jsx-a11y/alt-text" = "error"
+"jsx-a11y/anchor-ambiguous-text" = "off"
+"jsx-a11y/anchor-has-content" = "error"
+"jsx-a11y/anchor-is-valid" = "error"
+"jsx-a11y/aria-activedescendant-has-tabindex" = "error"
+"jsx-a11y/aria-props" = "error"
+"jsx-a11y/aria-proptypes" = "error"
+"jsx-a11y/aria-role" = "error"
+"jsx-a11y/aria-unsupported-elements" = "error"
+"jsx-a11y/autocomplete-valid" = "error"
+"jsx-a11y/click-events-have-key-events" = "error"
+"jsx-a11y/control-has-associated-label" = "off"
+"jsx-a11y/heading-has-content" = "error"
+"jsx-a11y/html-has-lang" = "error"
+"jsx-a11y/iframe-has-title" = "error"
+"jsx-a11y/img-redundant-alt" = "error"
+"jsx-a11y/interactive-supports-focus" = [
+  "error",
+  { tabbable = ["button", "checkbox", "link", "searchbox", "spinbutton", "switch", "textbox"] },
+]
+"jsx-a11y/label-has-associated-control" = "error"
+"jsx-a11y/media-has-caption" = "error"
+"jsx-a11y/mouse-events-have-key-events" = "error"
+"jsx-a11y/no-access-key" = "error"
+"jsx-a11y/no-autofocus" = "error"
+"jsx-a11y/no-distracting-elements" = "error"
+"jsx-a11y/no-interactive-element-to-noninteractive-role" = [
+  "error",
+  { tr = ["none", "presentation"], canvas = ["img"] },
+]
+"jsx-a11y/no-noninteractive-element-interactions" = [
+  "error",
+  { handlers = ["onClick", "onError", "onLoad", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"], alert = ["onKeyUp", "onKeyDown", "onKeyPress"], body = ["onError", "onLoad"], dialog = ["onKeyUp", "onKeyDown", "onKeyPress"], iframe = ["onError", "onLoad"], img = ["onError", "onLoad"] },
+]
+"jsx-a11y/no-noninteractive-element-to-interactive-role" = [
+  "error",
+  { ul = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], ol = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], li = ["menuitem", "menuitemradio", "menuitemcheckbox", "option", "row", "tab", "treeitem"], table = ["grid"], td = ["gridcell"], fieldset = ["radiogroup", "presentation"] },
+]
+"jsx-a11y/no-noninteractive-tabindex" = ["error", { tags = [], roles = ["tabpanel"], allowExpressionValues = true }]
+"jsx-a11y/no-redundant-roles" = "error"
+"jsx-a11y/no-static-element-interactions" = [
+  "error",
+  { allowExpressionValues = true, handlers = [
+    "onClick",
+    "onMouseDown",
+    "onMouseUp",
+    "onKeyPress",
+    "onKeyDown",
+    "onKeyUp",
+  ] },
+]
+"jsx-a11y/role-has-required-aria-props" = "error"
+"jsx-a11y/role-supports-aria-props" = "error"
+"jsx-a11y/scope" = "error"
+"jsx-a11y/tabindex-no-positive" = "error"
+
+# Imports, named exports, and complete test runs in every JavaScript-like file.
+# A focused or disabled test leaves the run green without its evidence, and
+# Bun runs a test file from any directory.
+[[lint.overrides]]
+files = ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"]
+
+[lint.overrides.rules]
+"no-duplicate-imports" = "error"
+"standards/no-default-export" = "error"
+"standards/no-excluded-tests" = "error"
+
+# Strict, type-aware TypeScript for application source and tests. State belongs
+# to a service, layer, or root model, not to module or global bindings. EFF-030
+# permits narrowing casts only at validated boundaries with a reasoned per-site
+# suppression; object literals use `satisfies`. Explicit boolean checks
+# distinguish absent values from zero, false, and empty strings.
+[[lint.overrides]]
+files = ["src/**/*.{cts,mts,ts,tsx}", "tests/**/*.{cts,mts,ts,tsx}"]
+
+[lint.overrides.rules]
+"no-redeclare" = "off"
+"no-undef" = "off"
+"no-array-constructor" = "error"
+"no-implied-eval" = "off"
+"no-unused-expressions" = ["error", { allowShortCircuit = false, allowTernary = false }]
+"no-useless-constructor" = "error"
+"no-throw-literal" = "off"
+"prefer-promise-reject-errors" = "off"
+"require-await" = "off"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/ban-ts-comment" = [
+  "error",
+  { ts-expect-error = { descriptionFormat = "^ -- .+$" }, ts-ignore = true, ts-nocheck = true, ts-check = true, minimumDescriptionLength = 10 },
+]
+"@typescript-eslint/no-array-delete" = "error"
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/no-confusing-void-expression" = ["error", { ignoreArrowShorthand = true }]
+"@typescript-eslint/no-deprecated" = "error"
+"@typescript-eslint/no-duplicate-enum-values" = "error"
+"@typescript-eslint/no-duplicate-type-constituents" = "error"
+"@typescript-eslint/no-dynamic-delete" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-extraneous-class" = "error"
+"@typescript-eslint/no-floating-promises" = ["error", { ignoreVoid = false }]
+"@typescript-eslint/no-for-in-array" = "error"
+"@typescript-eslint/no-implied-eval" = "error"
+"@typescript-eslint/no-invalid-void-type" = "error"
+"@typescript-eslint/no-meaningless-void-operator" = "error"
+"@typescript-eslint/no-misused-new" = "error"
+"@typescript-eslint/no-misused-promises" = ["error", {
+  checksVoidReturn = { arguments = true, attributes = true, inheritedMethods = true, properties = true, returns = true, variables = true },
+}]
+"@typescript-eslint/no-misused-spread" = "error"
+"@typescript-eslint/no-mixed-enums" = "error"
+"@typescript-eslint/no-namespace" = ["error", { allowDeclarations = false, allowDefinitionFiles = true }]
+"@typescript-eslint/no-non-null-asserted-nullish-coalescing" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/no-redundant-type-constituents" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-boolean-literal-compare" = "error"
+"@typescript-eslint/no-unnecessary-condition" = "error"
+"@typescript-eslint/no-unnecessary-template-expression" = "error"
+"@typescript-eslint/no-unnecessary-type-arguments" = "error"
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unnecessary-type-conversion" = "error"
+"@typescript-eslint/no-unnecessary-type-parameters" = "error"
+"@typescript-eslint/no-unsafe-argument" = "error"
+"@typescript-eslint/no-unsafe-assignment" = "error"
+"@typescript-eslint/no-unsafe-call" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-enum-comparison" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unsafe-member-access" = "error"
+"@typescript-eslint/no-unsafe-return" = "error"
+"@typescript-eslint/no-unsafe-unary-minus" = "error"
+"@typescript-eslint/no-useless-default-assignment" = "error"
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/parameter-properties" = "error"
+"@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+"@typescript-eslint/prefer-literal-enum-member" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/prefer-reduce-type-parameter" = "error"
+"@typescript-eslint/prefer-return-this-type" = "error"
+"@typescript-eslint/related-getter-setter-pairs" = "error"
+"@typescript-eslint/require-await" = "error"
+"@typescript-eslint/restrict-plus-operands" = [
+  "error",
+  { allowAny = false, allowBoolean = false, allowNullish = false, allowNumberAndString = false, allowRegExp = false },
+]
+"@typescript-eslint/restrict-template-expressions" = ["error", { allowNumber = true }]
+"@typescript-eslint/return-await" = ["error", "error-handling-correctness-only"]
+"@typescript-eslint/triple-slash-reference" = "error"
+"@typescript-eslint/unbound-method" = "error"
+"@typescript-eslint/unified-signatures" = "error"
+"@typescript-eslint/use-unknown-in-catch-callback-variable" = "error"
+"no-empty-function" = "error"
+"@typescript-eslint/adjacent-overload-signatures" = "error"
+"@typescript-eslint/array-type" = "error"
+"@typescript-eslint/ban-tslint-comment" = "error"
+"@typescript-eslint/class-literal-property-style" = "error"
+"@typescript-eslint/consistent-generic-constructors" = "error"
+"@typescript-eslint/consistent-indexed-object-style" = "error"
+"@typescript-eslint/consistent-type-assertions" = [
+  "error",
+  { assertionStyle = "as", objectLiteralTypeAssertions = "never" },
+]
+"@typescript-eslint/consistent-type-definitions" = "error"
+"@typescript-eslint/dot-notation" = "error"
+"@typescript-eslint/no-confusing-non-null-assertion" = "error"
+"@typescript-eslint/no-inferrable-types" = "error"
+"@typescript-eslint/non-nullable-type-assertion-style" = "error"
+"@typescript-eslint/prefer-find" = "error"
+"@typescript-eslint/prefer-for-of" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-includes" = "error"
+"@typescript-eslint/prefer-nullish-coalescing" = "error"
+"@typescript-eslint/prefer-optional-chain" = "error"
+"@typescript-eslint/prefer-regexp-exec" = "error"
+"@typescript-eslint/prefer-string-starts-ends-with" = "error"
+"standards/no-global-mutation" = "error"
+"array-callback-return" = "error"
+"eqeqeq" = "error"
+"no-eval" = "error"
+"no-else-return" = "error"
+"no-param-reassign" = ["error", { props = false }]
+"no-sequences" = "error"
+"no-useless-computed-key" = "error"
+"no-useless-return" = "error"
+"no-var" = "error"
+"object-shorthand" = "error"
+"prefer-const" = "error"
+"yoda" = "error"
+"no-unused-vars" = [
+  "error",
+  { argsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^$", ignoreRestSiblings = false, varsIgnorePattern = "^_" },
+]
+"no-use-before-define" = "error"
+"@typescript-eslint/no-unsafe-type-assertion" = "error"
+"@typescript-eslint/consistent-type-exports" = ["error", { fixMixedExportsWithInlineTypeSpecifier = true }]
+"@typescript-eslint/consistent-type-imports" = [
+  "error",
+  { prefer = "type-imports", fixStyle = "separate-type-imports" },
+]
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"@typescript-eslint/prefer-readonly" = "error"
+"@typescript-eslint/switch-exhaustiveness-check" = "error"
+"@typescript-eslint/strict-boolean-expressions" = [
+  "error",
+  { allowString = false, allowNumber = false, allowNullableBoolean = false, allowNullableString = false, allowNullableNumber = false, allowNullableObject = false, allowAny = false },
+]
+"standards/no-module-mutable-binding" = "error"
+
+# Application work needs explicit timer and process ownership, and expected
+# failures stay typed (EFF-003, EFF-020). Tests may use host timers as
+# backstops, so these restrictions stop at src.
+[[lint.overrides]]
+files = ["src/**/*.{cts,mts,ts,tsx}"]
+
+[lint.overrides.rules]
+"standards/no-ambient-runtime" = "error"
+"standards/no-or-die" = "error"
+"standards/no-sync-schema-in-effect" = "error"
+"no-restricted-globals" = [
+  "error",
+  { name = "queueMicrotask", message = "An unowned microtask escapes structured ownership. Run the work in a fiber that the caller owns and can interrupt." },
+  { name = "setImmediate", message = "Unowned immediate work escapes structured ownership. Use Effect scheduling under the owning fiber, or a scoped signal-aware adapter." },
+  { name = "setInterval", message = "An unowned timer loop is ambient state. Use Effect.repeat/Schedule under an owner, or a scoped signal-aware adapter." },
+  { name = "setTimeout", message = "Unowned delayed work escapes interruption. Use Effect timeout/sleep under the owning fiber, or a signal-aware adapter." },
+]
+"no-restricted-imports" = [
+  "error",
+  { paths = [
+    { name = "cluster", message = "Multi-process shared state is out of profile: one Bun process, one runtime owner." },
+    { name = "node:cluster", message = "Multi-process shared state is out of profile: one Bun process, one runtime owner." },
+    { name = "worker_threads", message = "Cross-thread shared memory is out of profile. If a worker is genuinely needed, message-pass and justify it per site." },
+    { name = "node:worker_threads", message = "Cross-thread shared memory is out of profile. If a worker is genuinely needed, message-pass and justify it per site." },
+    { name = "timers", message = "Timer modules expose unowned scheduling. Use Effect scheduling under the owning fiber." },
+    { name = "node:timers", message = "Timer modules expose unowned scheduling. Use Effect scheduling under the owning fiber." },
+    { name = "timers/promises", message = "Timer modules expose unowned scheduling. Use Effect scheduling under the owning fiber." },
+    { name = "node:timers/promises", message = "Timer modules expose unowned scheduling. Use Effect scheduling under the owning fiber." },
+  ] },
+]
+
+# Tests may assert invariants they establish themselves.
+[[lint.overrides]]
+files = ["tests/**/*.{cts,mts,ts,tsx}"]
+
+[lint.overrides.rules]
+"@typescript-eslint/no-non-null-assertion" = "off"
+
+# Declaration files may describe ambient namespaces.
+[[lint.overrides]]
+files = ["**/*.d.ts"]
+
+[lint.overrides.rules]
+"@typescript-eslint/no-namespace" = "off"
+
+# Components delegate fiber ownership to a tested controller in an ordinary .ts module.
+[[lint.overrides]]
+files = ["src/**/*.tsx"]
+
+[lint.overrides.rules]
+"no-restricted-properties" = [
+  "error",
+  { property = "runFork", message = "Components must use the owned UI operation controller; see EFF-016 and the framework UI overlay." },
+]
+
+# JavaScript tooling stays ESM. Bun predefines browser, Node, and Bun globals in
+# JavaScript, so no-undef rejects only names that no runtime defines.
+[[lint.overrides]]
+files = ["**/*.{cjs,js,jsx,mjs}"]
+
+[lint.overrides.rules]
+"standards/esm-only" = "error"
+"no-undef" = "error"
+
+# Application source must remain inside the strict TypeScript gate.
+[[lint.overrides]]
+files = ["src/**/*.{cjs,js,jsx,mjs}"]
+
+[lint.overrides.rules]
+"standards/typescript-source-only" = "error"

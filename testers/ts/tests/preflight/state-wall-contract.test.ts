@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { lintBatch } from '../support/oxlint-probe.js';
+import { lintBatch } from '../support/lint-probe.js';
 
 /**
  * Contract tests: the shared state, source-policy, failure-channel, and
- * test-evidence rules in .oxlintrc.json must actually fire. A dropped native
+ * test-evidence rules in bunfig.toml must actually fire. A dropped native
  * or local plugin rule would otherwise leave the gate green while the wall
- * silently stops existing. Every probe lints in one batched Oxlint run.
+ * silently stops existing. Every probe lints in one batched bun lint run.
  */
 const probe = lintBatch();
 const applicationSourceExtensions = ['cts', 'mts', 'ts', 'tsx'] as const;
@@ -273,12 +273,12 @@ const ambientStateBypasses: readonly {
   },
   {
     name: 'bare cluster imports',
-    ruleId: 'no-restricted-imports',
+    ruleId: '@typescript-eslint/no-restricted-imports',
     source: "import cluster from 'cluster';\nvoid cluster;\n",
   },
   {
     name: 'bare worker imports',
-    ruleId: 'no-restricted-imports',
+    ruleId: '@typescript-eslint/no-restricted-imports',
     source: "import workers from 'worker_threads';\nvoid workers;\n",
   },
   {
@@ -293,12 +293,12 @@ const ambientStateBypasses: readonly {
   },
   {
     name: 'static timer-module imports',
-    ruleId: 'no-restricted-imports',
+    ruleId: '@typescript-eslint/no-restricted-imports',
     source: "import { setTimeout as delay } from 'node:timers';\nvoid delay;\n",
   },
   {
     name: 'static promise timer-module imports',
-    ruleId: 'no-restricted-imports',
+    ruleId: '@typescript-eslint/no-restricted-imports',
     source: "import { setTimeout as delay } from 'node:timers/promises';\nvoid delay;\n",
   },
   {
@@ -393,12 +393,12 @@ const ambientStateBypasses: readonly {
   },
   {
     name: 'CommonJS worker loading',
-    ruleId: 'typescript/no-require-imports',
+    ruleId: '@typescript-eslint/no-require-imports',
     source: "const workers = require('worker_threads');\nvoid workers;\n",
   },
   {
     name: 'CommonJS cluster loading',
-    ruleId: 'typescript/no-require-imports',
+    ruleId: '@typescript-eslint/no-require-imports',
     source: "const cluster = require('node:cluster');\nvoid cluster;\n",
   },
 ];
@@ -473,25 +473,20 @@ test('the ESM rule rejects CommonJS exports in tooling JavaScript', async () => 
 });
 
 const floatingPromiseResult = probe('void Promise.resolve(1);\n');
-test('typed Oxlint rejects floating promises even when they are explicitly voided', async () => {
+test('type-aware linting rejects floating promises even when they are explicitly voided', async () => {
   const messages = await floatingPromiseResult();
 
   expect(
-    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-floating-promises' && severity === 'error'),
+    messages.some(
+      ({ ruleId, severity }) => ruleId === '@typescript-eslint/no-floating-promises' && severity === 'error',
+    ),
   ).toBe(true);
-});
-
-const unscopedGlobalsResult = probe('void document;\nvoid process;\n', 'scripts/unscoped-globals.mjs');
-test('the primary linter does not grant browser or Node globals to unscoped JavaScript', async () => {
-  const messages = await unscopedGlobalsResult();
-
-  expect(messages.filter(({ ruleId, severity }) => ruleId === 'no-undef' && severity === 'error')).toHaveLength(2);
 });
 
 const uselessAssignmentResult = probe(
   'function value(): number {\n  let result = 1;\n  result = 2;\n  return result;\n}\nvoid value;\n',
 );
-test('the primary linter rejects overwritten assignments that are never observed', async () => {
+test('the linter rejects overwritten assignments that are never observed', async () => {
   const messages = await uselessAssignmentResult();
 
   expect(messages.some(({ ruleId, severity }) => ruleId === 'no-useless-assignment' && severity === 'error')).toBe(
@@ -502,23 +497,120 @@ test('the primary linter rejects overwritten assignments that are never observed
 const unnecessaryConditionResult = probe(
   "function value(input: string): string {\n  if (input === undefined) {\n    return '';\n  }\n  return input;\n}\nvoid value;\n",
 );
-test('typed Oxlint rejects conditions proven unnecessary', async () => {
+test('type-aware linting rejects conditions proven unnecessary', async () => {
   const messages = await unnecessaryConditionResult();
 
   expect(
-    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-unnecessary-condition' && severity === 'error'),
+    messages.some(
+      ({ ruleId, severity }) => ruleId === '@typescript-eslint/no-unnecessary-condition' && severity === 'error',
+    ),
   ).toBe(true);
 });
 
 // The compiler erases a namespace that holds only types, so lint alone rejects it.
 const typeNamespaceResult = probe('namespace Shapes {\n  export type Id = string;\n}\nexport type Id = Shapes.Id;\n');
-test('the primary linter rejects a namespace the compiler would erase', async () => {
+test('the linter rejects a namespace the compiler would erase', async () => {
   const messages = await typeNamespaceResult();
 
   expect(
-    messages.some(({ ruleId, severity }) => ruleId === 'typescript/no-namespace' && severity === 'error'),
+    messages.some(({ ruleId, severity }) => ruleId === '@typescript-eslint/no-namespace' && severity === 'error'),
     JSON.stringify(messages),
   ).toBe(true);
+});
+
+// Bun fills each option a rule leaves unset with its own default, and some of
+// those defaults are looser than ESLint's. Each probe proves that bunfig.toml
+// keeps the stricter option, or that a rule still fires where Bun predefines
+// host globals.
+const strictOptionCases: readonly {
+  readonly name: string;
+  readonly path: string;
+  readonly ruleId: string;
+  readonly source: string;
+}[] = [
+  {
+    name: 'an ambient namespace outside a declaration file',
+    path: 'src/lint-probe.ts',
+    ruleId: '@typescript-eslint/no-namespace',
+    source: 'declare namespace Ambient {\n  const value: number;\n}\nexport type Value = typeof Ambient.value;\n',
+  },
+  {
+    name: 'an unused rest sibling',
+    path: 'src/lint-probe.ts',
+    ruleId: '@typescript-eslint/no-unused-vars',
+    source:
+      'export function rest(input: { a: number; b: number }): object {\n  const { a, ...others } = input;\n  return others;\n}\n',
+  },
+  {
+    name: 'an unused caught error with an underscore',
+    path: 'src/lint-probe.ts',
+    ruleId: '@typescript-eslint/no-unused-vars',
+    source:
+      'export function attempt(run: () => void): boolean {\n  try {\n    run();\n    return true;\n  } catch (_error) {\n    return false;\n  }\n}\n',
+  },
+  {
+    name: 'a short-circuit expression statement',
+    path: 'src/lint-probe.ts',
+    ruleId: '@typescript-eslint/no-unused-expressions',
+    source: 'export function maybe(flag: boolean, run: () => void): void {\n  flag && run();\n}\n',
+  },
+  {
+    name: 'an empty object pattern parameter',
+    path: 'src/lint-probe.ts',
+    ruleId: 'no-empty-pattern',
+    source: 'export function ignore({}: object): number {\n  return 1;\n}\n',
+  },
+  {
+    name: 'a fallthrough marked only as no break',
+    path: 'src/lint-probe.ts',
+    ruleId: 'no-fallthrough',
+    source:
+      'export function step(value: number): number {\n  let result = value;\n  switch (value) {\n    case 1:\n      result += 1;\n    // no break\n    case 2:\n      return result;\n    default:\n      return 0;\n  }\n}\n',
+  },
+  {
+    name: 'a no-break space in a comment',
+    path: 'src/lint-probe.ts',
+    ruleId: 'no-irregular-whitespace',
+    source: '// a\u00a0b\nexport const value = 1;\n',
+  },
+  {
+    name: 'a literal toggle in tooling JavaScript',
+    path: 'scripts/lint-probe.mjs',
+    ruleId: 'no-constant-binary-expression',
+    source: 'export const enabled = false && Date.now() > 0;\n',
+  },
+  {
+    name: 'an unused rest sibling in tooling JavaScript',
+    path: 'scripts/lint-probe.mjs',
+    ruleId: 'no-unused-vars',
+    source: 'export function rest(input) {\n  const { a, ...others } = input;\n  return others;\n}\n',
+  },
+  {
+    name: 'an unused caught error with an underscore in tooling JavaScript',
+    path: 'scripts/lint-probe.mjs',
+    ruleId: 'no-unused-vars',
+    source:
+      'export function attempt(run) {\n  try {\n    run();\n    return true;\n  } catch (_error) {\n    return false;\n  }\n}\n',
+  },
+  {
+    name: 'an undeclared name in tooling JavaScript',
+    path: 'scripts/lint-probe.mjs',
+    ruleId: 'no-undef',
+    source: 'export const value = undeclaredProbeName;\n',
+  },
+];
+const strictOptionResults = strictOptionCases.map((optionCase) => ({
+  optionCase,
+  result: probe(optionCase.source, optionCase.path),
+}));
+test('the lint config keeps ESLint options where Bun defaults are looser', async () => {
+  for (const { optionCase, result } of strictOptionResults) {
+    const messages = await result();
+    expect(
+      messages.some(({ ruleId, severity }) => ruleId === optionCase.ruleId && severity === 'error'),
+      `${optionCase.name}: ${JSON.stringify(messages)}`,
+    ).toBe(true);
+  }
 });
 
 interface RuleCase {

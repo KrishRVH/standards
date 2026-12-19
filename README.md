@@ -107,11 +107,10 @@ Copy each language or tooling folder that the project needs:
   for target settings and reasoned exceptions, Swift Testing under Thread
   Sanitizer, coverage summaries, an OSV dependency audit, and automatic
   downstream CI.
-- `TS/` — selectively Effect v4-enabled, Bun-backed TypeScript with strict `tsc`,
-  typed Oxlint plus Oxfmt as the primary workflow, Effect Schema boundaries
+- `TS/` — selectively Effect v4-enabled, Bun-native TypeScript with strict
+  `bun check`, typed `bun lint` plus `bun fmt`, Effect Schema boundaries
   and diagnostics, semantic and negative tests, mutation testing and knip
-  gates, automatic CI, and a separately validated ESLint plus Prettier
-  secondary workflow.
+  gates, and automatic CI.
   Shares the Rust profile's agent-driven doctrine.
 
 A language folder may also contain an `AGENTS.md`. Those files are merge
@@ -206,8 +205,8 @@ A fixture gate, `mise run //<tester>:<task-prefix>:standards:check`, includes
 audits, proof, package checks, and slower quality checks. The aggregate
 `mise run standards:check` gate first scans for secrets and runs
 `hygiene`, before fixture tests write temporary probe files into the tree. It
-then validates the TypeScript ESLint and Prettier secondary workflow, checks
-drift, Markdown, and Shell, and runs every tester fixture, in parallel.
+then checks drift, Markdown, and Shell and runs every tester fixture, in
+parallel.
 
 The root mise configuration discovers fixture tasks through the explicit
 `testers/*` monorepo configuration roots. Its `[settings].jobs` value bounds

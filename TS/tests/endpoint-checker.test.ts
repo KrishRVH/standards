@@ -4,19 +4,19 @@ import { TestClock } from 'effect/testing';
 
 import {
   type CheckedEndpointTarget,
-  EndpointProbe,
-  type EndpointProbeService,
   checkEndpoint,
   checkEndpoints,
+  EndpointProbe,
+  type EndpointProbeService,
   makeEndpointProbe,
 } from '../src/endpoint-checker.js';
 import {
+  decodeCheckRequest,
+  encodeEndpointResults,
   EndpointRedirectRejected,
   EndpointRejected,
   ProbeTransportError,
   TransientProbeError,
-  decodeCheckRequest,
-  encodeEndpointResults,
 } from '../src/endpoint-contracts.js';
 import { decodeCheckPolicy, defaultCheckPolicy } from '../src/endpoint-policy.js';
 import { testClockLayer, waitForScheduledSleep } from './support/test-clock.js';

@@ -29,10 +29,6 @@ run = [
   "scripts/check-profile-governance.mjs",
 ]
 
-[tasks."standards:eslint-prettier:check"]
-description = "Validate the secondary ESLint and Prettier TypeScript profile"
-run = "scripts/check-eslint-prettier-template.sh"
-
 [tasks.standards]
 description = "Run repository standards workflows and available autofixes"
 run = [
@@ -47,7 +43,6 @@ description = "Run the standards repository gate"
 depends = ["secrets", "hygiene"]
 run = [
   { tasks = [
-    "standards:eslint-prettier:check",
     "standards:drift",
     "md:standards:check",
     "shell:standards:check",
