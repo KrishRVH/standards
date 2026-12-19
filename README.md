@@ -33,6 +33,9 @@ Keep applicable cross-cutting rules such as secret scanning and Git guidance.
 Copy the shared `.gitignore`, `.gitattributes`, and `.gitleaks.toml` whole.
 Their broad ecosystem coverage protects the project as it grows.
 
+Game repositories keep lint and type strictness and leave out mutation
+testing, fuzzing, and secret scanning (`.gitleaks.toml` included).
+
 ## What to Copy
 
 - `shared/` provides generic top-level project files: `AGENTS.md`,
