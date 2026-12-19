@@ -236,13 +236,20 @@ const directiveCases: readonly {
   },
 ];
 
-test('the out-of-band directive policy accepts only narrow reasoned exceptions', async () => {
+test('the directive scanner accepts only narrow reasoned exceptions in every JavaScript-like file', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-directives-'));
 
   try {
     for (const directiveCase of directiveCases) {
       const sourcePath = path.join(directory, `${directiveCase.name.replaceAll(' ', '-')}.tsx`);
       await writeFile(sourcePath, directiveCase.source, 'utf8');
+    }
+    for (const extension of directiveSourceExtensions) {
+      await writeFile(
+        path.join(directory, `reasonless.${extension}`),
+        '// eslint-disable-next-line no-console\n',
+        'utf8',
+      );
     }
     const result = await runScript('../../scripts/check-directives.mjs', [], directory);
     expect(result.code).toBe(1);
@@ -251,27 +258,8 @@ test('the out-of-band directive policy accepts only narrow reasoned exceptions',
       const fileName = `${directiveCase.name.replaceAll(' ', '-')}.tsx:`;
       expect(result.stderr.includes(fileName), `${directiveCase.name}: ${result.stderr}`).toBe(!directiveCase.accepted);
     }
-  } finally {
-    await rm(directory, { force: true, recursive: true });
-  }
-});
-
-test('the directive scanner discovers every JavaScript-like tooling extension', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'standards-ts-directive-extensions-'));
-
-  try {
     for (const extension of directiveSourceExtensions) {
-      await writeFile(
-        path.join(directory, `reasonless.${extension}`),
-        '// eslint-disable-next-line no-console\n',
-        'utf8',
-      );
-    }
-
-    const result = await runScript('../../scripts/check-directives.mjs', [], directory);
-    expect(result.code).toBe(1);
-    for (const extension of directiveSourceExtensions) {
-      expect(result.stderr).toContain(`reasonless.${extension}`);
+      expect(result.stderr).toContain(`reasonless.${extension}:`);
     }
   } finally {
     await rm(directory, { force: true, recursive: true });

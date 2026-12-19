@@ -111,9 +111,14 @@ function immutableBinding(identifier, sourceCode) {
   return { definition, variable };
 }
 
-/** Whether an import or export specifier, given its own and its declaration's kind, names a runtime value. */
-function isValueSpecifier(kinds) {
-  return !kinds.includes('type');
+/** Whether an import or export specifier names a runtime value, judged by its own and its declaration's kind. */
+function isValueSpecifier(specifier) {
+  return ![
+    specifier.importKind,
+    specifier.exportKind,
+    specifier.parent.importKind,
+    specifier.parent.exportKind,
+  ].includes('type');
 }
 
 function importedBinding(identifier, sourceCode) {
@@ -675,9 +680,9 @@ const noAmbientRuntime = {
     };
 
     // A local export names no module.
-    const reportModuleMember = (node, kinds, name) => {
+    const reportModuleMember = (node, name) => {
       const module = node.parent.source?.value;
-      if (isValueSpecifier(kinds)) {
+      if (isValueSpecifier(node)) {
         report(
           node,
           ambientRuntimeMembers.find(({ members, modules }) => modules?.has(module) === true && members.has(name))
@@ -689,8 +694,7 @@ const noAmbientRuntime = {
     return {
       AssignmentExpression: (node) => reportAlias(node, node.left, node.right),
       AssignmentPattern: (node) => reportAlias(node, node.left, node.right),
-      ExportSpecifier: (node) =>
-        reportModuleMember(node, [node.exportKind, node.parent.exportKind], exportedName(node.local)),
+      ExportSpecifier: (node) => reportModuleMember(node, exportedName(node.local)),
       ImportExpression(node) {
         const source = staticString(node.source, sourceCode);
         if (source !== undefined && timerModules.has(source)) {
@@ -699,8 +703,7 @@ const noAmbientRuntime = {
           context.report({ node, messageId: 'processBoundary' });
         }
       },
-      ImportSpecifier: (node) =>
-        reportModuleMember(node, [node.importKind, node.parent.importKind], exportedName(node.imported)),
+      ImportSpecifier: (node) => reportModuleMember(node, exportedName(node.imported)),
       MemberExpression: (node) =>
         report(node, ambientRuntimeMember(node.object, memberName(node, sourceCode), sourceCode)),
       VariableDeclarator: (node) => reportAlias(node, node.id, node.init),
@@ -861,16 +864,12 @@ const noOrDie = {
 
     return {
       ExportSpecifier(node) {
-        if (
-          node.parent.source &&
-          isValueSpecifier([node.exportKind, node.parent.exportKind]) &&
-          exportedName(node.local) === 'orDie'
-        ) {
+        if (node.parent.source && isValueSpecifier(node) && exportedName(node.local) === 'orDie') {
           report(node);
         }
       },
       ImportSpecifier(node) {
-        if (isValueSpecifier([node.importKind, node.parent.importKind]) && exportedName(node.imported) === 'orDie') {
+        if (isValueSpecifier(node) && exportedName(node.imported) === 'orDie') {
           report(node);
         }
       },
@@ -959,7 +958,7 @@ const typeScriptSourceOnly = {
 };
 
 const standardsPlugin = {
-  meta: { name: 'standards-local', version: '1.0.0' },
+  meta: { name: 'standards' },
   rules: {
     'esm-only': esmOnly,
     'no-ambient-runtime': noAmbientRuntime,

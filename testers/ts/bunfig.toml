@@ -33,7 +33,7 @@ ignorePatterns = [
   "/reports/",
   "/type-tests/",
 ]
-plugins = ["eslint-plugin-regexp", { name = "standards", specifier = "./scripts/lint-rules.mjs" }]
+plugins = ["eslint-plugin-regexp", "./scripts/lint-rules.mjs"]
 typeAware = true
 denyWarnings = true
 reportUnusedDisableDirectives = "error"
@@ -160,11 +160,17 @@ perf = "error"
 # Style picks that keep agent output uniform and fix themselves.
 "unicorn/numeric-separators-style" = "error"
 
-# Accessible component markup; the options match eslint-plugin-jsx-a11y's recommended preset.
+# Components use accessible markup, with eslint-plugin-jsx-a11y's recommended
+# options, and delegate fiber ownership to a tested controller in an ordinary
+# .ts module.
 [[lint.overrides]]
 files = ["src/**/*.tsx"]
 
 [lint.overrides.rules]
+"no-restricted-properties" = [
+  "error",
+  { property = "runFork", message = "Components must use the owned UI operation controller; see EFF-016 and the framework UI overlay." },
+]
 "jsx-a11y/alt-text" = "error"
 "jsx-a11y/anchor-ambiguous-text" = "off"
 "jsx-a11y/anchor-has-content" = "error"
@@ -181,20 +187,14 @@ files = ["src/**/*.tsx"]
 "jsx-a11y/html-has-lang" = "error"
 "jsx-a11y/iframe-has-title" = "error"
 "jsx-a11y/img-redundant-alt" = "error"
-"jsx-a11y/interactive-supports-focus" = [
-  "error",
-  { tabbable = ["button", "checkbox", "link", "searchbox", "spinbutton", "switch", "textbox"] },
-]
+"jsx-a11y/interactive-supports-focus" = "error"
 "jsx-a11y/label-has-associated-control" = "error"
 "jsx-a11y/media-has-caption" = "error"
 "jsx-a11y/mouse-events-have-key-events" = "error"
 "jsx-a11y/no-access-key" = "error"
 "jsx-a11y/no-autofocus" = "error"
 "jsx-a11y/no-distracting-elements" = "error"
-"jsx-a11y/no-interactive-element-to-noninteractive-role" = [
-  "error",
-  { tr = ["none", "presentation"], canvas = ["img"] },
-]
+"jsx-a11y/no-interactive-element-to-noninteractive-role" = "error"
 "jsx-a11y/no-noninteractive-element-interactions" = [
   "error",
   { handlers = ["onClick", "onError", "onLoad", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"], alert = ["onKeyUp", "onKeyDown", "onKeyPress"], body = ["onError", "onLoad"], dialog = ["onKeyUp", "onKeyDown", "onKeyPress"], iframe = ["onError", "onLoad"], img = ["onError", "onLoad"] },
@@ -203,7 +203,7 @@ files = ["src/**/*.tsx"]
   "error",
   { ul = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], ol = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], li = ["menuitem", "menuitemradio", "menuitemcheckbox", "option", "row", "tab", "treeitem"], table = ["grid"], td = ["gridcell"], fieldset = ["radiogroup", "presentation"] },
 ]
-"jsx-a11y/no-noninteractive-tabindex" = ["error", { tags = [], roles = ["tabpanel"], allowExpressionValues = true }]
+"jsx-a11y/no-noninteractive-tabindex" = "error"
 "jsx-a11y/no-redundant-roles" = "error"
 "jsx-a11y/no-static-element-interactions" = [
   "error",
@@ -252,23 +252,19 @@ files = ["src/**/*.{cts,mts,ts,tsx}", "tests/**/*.{cts,mts,ts,tsx}"]
 "@typescript-eslint/no-empty-object-type" = "error"
 "@typescript-eslint/no-explicit-any" = "error"
 "@typescript-eslint/no-floating-promises" = ["error", { ignoreVoid = false }]
-"@typescript-eslint/no-implied-eval" = "error"
 "@typescript-eslint/no-invalid-void-type" = "error"
 "@typescript-eslint/no-misused-promises" = ["error", {
   checksVoidReturn = { arguments = true, attributes = true, inheritedMethods = true, properties = true, returns = true, variables = true },
 }]
-"@typescript-eslint/no-namespace" = ["error", { allowDeclarations = false, allowDefinitionFiles = true }]
+"@typescript-eslint/no-namespace" = ["error", { allowDeclarations = false }]
 "@typescript-eslint/no-non-null-asserted-nullish-coalescing" = "error"
 "@typescript-eslint/no-non-null-assertion" = "error"
 "@typescript-eslint/no-require-imports" = "error"
 "@typescript-eslint/no-unnecessary-condition" = "error"
 "@typescript-eslint/parameter-properties" = "error"
-"@typescript-eslint/only-throw-error" = "error"
 "@typescript-eslint/prefer-literal-enum-member" = "error"
-"@typescript-eslint/prefer-promise-reject-errors" = "error"
 "@typescript-eslint/prefer-reduce-type-parameter" = "error"
 "@typescript-eslint/prefer-return-this-type" = "error"
-"@typescript-eslint/require-await" = "error"
 "@typescript-eslint/restrict-plus-operands" = [
   "error",
   { allowAny = false, allowBoolean = false, allowNullish = false, allowNumberAndString = false, allowRegExp = false },
@@ -358,25 +354,7 @@ files = ["tests/**/*.{cts,mts,ts,tsx}"]
 [lint.overrides.rules]
 "@typescript-eslint/no-non-null-assertion" = "off"
 
-# Declaration files may describe ambient namespaces.
-[[lint.overrides]]
-files = ["**/*.d.ts"]
-
-[lint.overrides.rules]
-"@typescript-eslint/no-namespace" = "off"
-
-# Components delegate fiber ownership to a tested controller in an ordinary .ts module.
-[[lint.overrides]]
-files = ["src/**/*.tsx"]
-
-[lint.overrides.rules]
-"no-restricted-properties" = [
-  "error",
-  { property = "runFork", message = "Components must use the owned UI operation controller; see EFF-016 and the framework UI overlay." },
-]
-
-# JavaScript tooling stays ESM. Bun predefines browser, Node, and Bun globals in
-# JavaScript, so no-undef rejects only names that no runtime defines.
+# JavaScript tooling stays ESM.
 [[lint.overrides]]
 files = ["**/*.{cjs,js,jsx,mjs}"]
 

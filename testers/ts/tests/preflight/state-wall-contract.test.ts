@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test';
 import { lintBatch } from '../support/lint-probe.js';
 
 /**
- * Contract tests: the shared state, source-policy, failure-channel, and
- * test-evidence rules in bunfig.toml must actually fire. A dropped native
+ * Contract tests: the shared state, source-policy, failure-channel,
+ * test-evidence, and component rules in bunfig.toml must actually fire. A dropped native
  * or local plugin rule would otherwise leave the gate green while the wall
  * silently stops existing. Every probe lints in one batched bun lint run.
  */
@@ -516,6 +516,23 @@ test('the linter rejects a namespace the compiler would erase', async () => {
     messages.some(({ ruleId, severity }) => ruleId === '@typescript-eslint/no-namespace' && severity === 'error'),
     JSON.stringify(messages),
   ).toBe(true);
+});
+
+const rawRunFork = probe('const runtime = { runFork: () => 1 }; runtime.runFork();', 'src/UnsafeComponent.tsx');
+const missingAlt = probe('<img src="/avatar.png" />;', 'src/UnsafeImage.tsx');
+
+test('the UI overlay mechanically rejects raw runFork in component source', async () => {
+  const messages = await rawRunFork();
+
+  expect(messages.some(({ ruleId, severity }) => ruleId === 'no-restricted-properties' && severity === 'error')).toBe(
+    true,
+  );
+});
+
+test('the UI overlay mechanically rejects inaccessible component markup', async () => {
+  const messages = await missingAlt();
+
+  expect(messages.some(({ ruleId, severity }) => ruleId === 'jsx-a11y/alt-text' && severity === 'error')).toBe(true);
 });
 
 // Bun fills each option a rule leaves unset with its own default, and some of

@@ -119,13 +119,7 @@ const readAll = (
     for (;;) {
       const result = yield* readChunk(reader, signal);
       if (result.done) {
-        const output = new Uint8Array(totalBytes);
-        let offset = 0;
-        for (const chunk of chunks) {
-          output.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-        return output;
+        return Bun.concatArrayBuffers(chunks, totalBytes, true);
       }
 
       totalBytes += result.value.byteLength;

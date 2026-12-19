@@ -307,9 +307,8 @@ test('keeps two paths under one origin distinguishable and ordered', async () =>
   const requests: { readonly url: string; readonly method: string | undefined }[] = [];
   const probe = Layer.succeed(
     EndpointProbe,
-    makeEndpointProbe((input, init) => {
-      const url = input instanceof URL ? input.href : input instanceof Request ? input.url : input;
-      requests.push({ url, method: init?.method });
+    makeEndpointProbe((url, init) => {
+      requests.push({ url: url.href, method: init.method });
 
       return Promise.resolve(new Response(null, { status: 204 }));
     }),
@@ -337,7 +336,7 @@ test('forwards external interruption to the signal-aware native adapter', async 
   let redirect: RequestInit['redirect'];
   const started = Promise.withResolvers<undefined>();
   const probe = makeEndpointProbe((_input, init) => {
-    if (init?.signal === null || init?.signal === undefined) {
+    if (init.signal === null || init.signal === undefined) {
       return Promise.reject(new Error('missing adapter signal'));
     }
 
@@ -373,7 +372,7 @@ test('classifies redirect rejection without following or exposing Location', asy
   const location = ['location', 'sentinel'].join('-');
   let redirect: RequestInit['redirect'];
   const probe = makeEndpointProbe((_input, init) => {
-    redirect = init?.redirect;
+    redirect = init.redirect;
 
     return Promise.resolve(
       new Response(null, { headers: { location: `https://other.example/${location}` }, status: 307 }),
@@ -532,7 +531,7 @@ test('per-attempt timeout returns AttemptTimedOut and aborts the adapter signal'
   let adapterSignal: AbortSignal | undefined;
   let aborts = 0;
   const probe = makeEndpointProbe((_input, init) => {
-    if (init?.signal === null || init?.signal === undefined) {
+    if (init.signal === null || init.signal === undefined) {
       return Promise.reject(new Error('missing adapter signal'));
     }
 

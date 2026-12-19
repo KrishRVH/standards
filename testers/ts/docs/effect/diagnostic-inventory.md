@@ -9,7 +9,7 @@ The pinned package source map is the evidence for diagnostic name, supported
 Effect generation, and `fixable` metadata. The repository's expected-
 diagnostic harness is the executable CI contract for blocking diagnostics.
 The table below catalogs explicitly configured rules. The harness also pins
-error diagnostics that version 0.87.5 enables by default; their emitted names
+error diagnostics that this version enables by default; their emitted names
 and locations live in `scripts/check-effect-diagnostics.mjs`.
 
 ## Behavior key
@@ -70,14 +70,14 @@ one without reviewing the listed semantic effect and running the boundary test.
 | `unsafeEffectTypeAssertion`     | E       | Yes: remove assertion             | Removal exposes the honest `E`/`R`; repair callers rather than reasserting.                   |
 
 `schemaSyncInEffect`, `scopeInLayerEffect`, `missingEffectServiceDependency`,
-and `nonObjectEffectServiceType` analyze only Effect v3 code in 0.87.5, so this
-profile leaves them unconfigured. `Layer.effect` excludes `Scope` from its
+and `nonObjectEffectServiceType` analyze only Effect v3 code in this version, so
+this profile leaves them unconfigured. `Layer.effect` excludes `Scope` from its
 requirements by construction; a local lint rule blocks a synchronous Schema
 codec called directly in an Effect body under EFF-020.
 
-A rule the profile leaves unconfigured keeps its upstream severity. In 0.87.5
-`duplicatePackage`, `globalErrorInEffectCatch`, `globalErrorInEffectFailure`,
-`outdatedEffectCodegen`, `scopeInLayerEffect`, and
+A rule the profile leaves unconfigured keeps its upstream severity. In this
+version `duplicatePackage`, `globalErrorInEffectCatch`,
+`globalErrorInEffectFailure`, `outdatedEffectCodegen`, `scopeInLayerEffect`, and
 `unsupportedServiceAccessors` default to `warning`, which `--strict` makes
 blocking.
 
@@ -85,10 +85,11 @@ blocking.
 
 The normal editor and CI project must report zero error and warning
 diagnostics; the catalog's tester proves that a warning alone fails the
-standalone command. The isolated invalid project proves 37 error locations and
-a nonzero standalone exit; every fixture file must produce at least one.
+standalone command. The isolated invalid project proves every error location
+that `scripts/check-effect-diagnostics.mjs` pins and a nonzero standalone exit;
+every fixture file must produce at least one.
 
-One pinned discrepancy is intentional evidence: 0.87.5 reports the
+One pinned discrepancy is intentional evidence: this version reports the
 `missingEffectError` fixture under the name `missingEffectContext`. The
 harness preserves that observed name until a separately reviewed upgrade.
 `outdatedApi` reports twice per offending file: once at the v3 API and once at

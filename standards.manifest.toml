@@ -203,7 +203,6 @@ required_tester_files = [
   "tests/preflight/effect-bun-fetch-redirect.test.ts",
   "tests/preflight/effect-bun-runtime.test.ts",
   "tests/preflight/effect-client-api-boundary.test.ts",
-  "tests/preflight/effect-component-lint-contract.test.ts",
   "tests/preflight/effect-concurrency-observation.test.ts",
   "tests/preflight/effect-config-schema.test.ts",
   "tests/preflight/effect-failure-observation.test.ts",

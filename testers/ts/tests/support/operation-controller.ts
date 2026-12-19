@@ -1,7 +1,6 @@
 import { Cause, Effect, Exit, Fiber } from 'effect';
 
 interface ActiveOperation {
-  publicationAllowed: boolean;
   readonly interruptAndWait: () => Promise<void>;
 }
 
@@ -27,9 +26,7 @@ export const makeOperationController = (observeFailure: OperationFailureObserver
     const fiber = Effect.runFork(operation);
     let interruption: Promise<void> | undefined;
     const active: ActiveOperation = {
-      publicationAllowed: true,
       interruptAndWait: () => {
-        active.publicationAllowed = false;
         interruption ??= Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined);
         return interruption;
       },
@@ -39,7 +36,7 @@ export const makeOperationController = (observeFailure: OperationFailureObserver
 
     Effect.runPromise(Fiber.await(fiber))
       .then((exit) => {
-        if (active.publicationAllowed && Exit.isSuccess(exit)) {
+        if (interruption === undefined && Exit.isSuccess(exit)) {
           publish(exit.value);
         }
         if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
