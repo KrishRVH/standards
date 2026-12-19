@@ -171,10 +171,10 @@ const directiveCases: readonly {
     source: '/*\n * TypeScript reads the last line.\n * @ts-ignore */\n',
   },
   ...[
-    ['lowercase', 'all'],
-    ['capitalized', 'All'],
-    ['listed', 'StringLiteral, all'],
-  ].map(([name, mutators]) => ({
+    { mutators: 'all', name: 'lowercase' },
+    { mutators: 'All', name: 'capitalized' },
+    { mutators: 'StringLiteral, all', name: 'listed' },
+  ].map(({ mutators, name }) => ({
     accepted: false,
     name: `the ${name} Stryker wildcard`,
     source: `// Stryker disable next-line ${mutators}: the platform branch is unobservable in this fixture.\n`,

@@ -574,6 +574,12 @@ const strictOptionCases: readonly {
     source: '// a\u00A0b\nexport const value = 1;\n',
   },
   {
+    name: 'an optional string in a template literal',
+    path: 'src/lint-probe.ts',
+    ruleId: '@typescript-eslint/restrict-template-expressions',
+    source: `export function label(name?: string): string {\n  return \`name: \${name}\`;\n}\n`,
+  },
+  {
     name: 'a literal toggle in tooling JavaScript',
     path: 'scripts/lint-probe.mjs',
     ruleId: 'no-constant-binary-expression',
