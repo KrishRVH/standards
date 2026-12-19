@@ -259,8 +259,10 @@ fires. `eslint-plugin-regexp` and the project-local rules in
 `scripts/lint-rules.mjs` load through `[lint].plugins` and run in
 JavaScript. The regexp plugin declares ESLint as a peer, so the lockfile
 carries `eslint` although `bun lint` never runs it. Bun predefines browser,
-Node, and Bun globals in JavaScript files, so `no-undef` there rejects
-undeclared names but not a host global from the wrong runtime.
+Node, and Bun globals in JavaScript files. The tooling override turns off the
+host roots `Buffer`, `Bun`, `console`, `document`, `navigator`, `process`,
+and `window`, so tooling imports what it uses from `node:*` or `bun`; other
+host globals stay defined.
 
 `bun lint` and `bun fmt` also read ESLint, Oxlint, Prettier, and Oxfmt config
 files, including a nested one that changes the rules for its subtree. Keep

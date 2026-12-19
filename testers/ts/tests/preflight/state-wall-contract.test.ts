@@ -616,6 +616,12 @@ const strictOptionCases: readonly {
       'export function attempt(run) {\n  try {\n    run();\n    return true;\n  } catch (_error) {\n    return false;\n  }\n}\n',
   },
   {
+    name: 'a host global in tooling JavaScript',
+    path: 'scripts/lint-probe.mjs',
+    ruleId: 'no-undef',
+    source: 'export const argv = process.argv;\n',
+  },
+  {
     name: 'an undeclared name in tooling JavaScript',
     path: 'scripts/lint-probe.mjs',
     ruleId: 'no-undef',

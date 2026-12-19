@@ -12,9 +12,13 @@ minimumReleaseAge = 259200
 [test]
 onlyFailures = true
 
+# The layout options a host .editorconfig would otherwise set stay explicit.
 [fmt]
+endOfLine = "lf"
 printWidth = 120
 singleQuote = true
+tabWidth = 2
+useTabs = false
 
 [fmt.sortImports]
 newlinesBetween = false
@@ -354,9 +358,12 @@ files = ["tests/**/*.{cts,mts,ts,tsx}"]
 [lint.overrides.rules]
 "@typescript-eslint/no-non-null-assertion" = "off"
 
-# JavaScript tooling stays ESM.
+# JavaScript tooling stays ESM and imports the host APIs it uses. Bun
+# predefines browser, Node, and Bun globals in JavaScript, so the host roots
+# are turned off.
 [[lint.overrides]]
 files = ["**/*.{cjs,js,jsx,mjs}"]
+globals = { Buffer = "off", Bun = "off", console = "off", document = "off", navigator = "off", process = "off", window = "off" }
 
 [lint.overrides.rules]
 "standards/esm-only" = "error"
