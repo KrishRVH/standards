@@ -177,7 +177,7 @@ step_optional() {
 }
 
 require_macos() {
-  [ "$(uname -s)" = "Darwin" ] || fatal "this script is for macOS only"
+  [[ "$(uname -s)" == "Darwin" ]] || fatal "this script is for macOS only"
 }
 
 require_normal_user() {
@@ -187,7 +187,7 @@ require_normal_user() {
 require_expected_arch() {
   local arch
   arch="$(uname -m)"
-  if [ "$BOOTSTRAP_REQUIRE_APPLE_SILICON" = "1" ] && [ "$arch" != "arm64" ]; then
+  if [[ "$BOOTSTRAP_REQUIRE_APPLE_SILICON" == "1" && "$arch" != "arm64" ]]; then
     fatal "expected Apple Silicon arm64 for this onboarding script; got $arch"
   fi
   return 0
@@ -235,7 +235,7 @@ detect_brew() {
 
   if has brew; then
     brew_path="$(command -v brew)"
-    if [ "$BOOTSTRAP_ALLOW_NONSTANDARD_BREW" = "1" ]; then
+    if [[ "$BOOTSTRAP_ALLOW_NONSTANDARD_BREW" == "1" ]]; then
       printf '%s\n' "$brew_path"
       return 0
     fi
@@ -252,7 +252,7 @@ ensure_homebrew() {
 
   brew_cmd="$(detect_brew || true)"
   if [ -z "$brew_cmd" ]; then
-    [ "$BOOTSTRAP_INSTALL_HOMEBREW" = "1" ] || {
+    [[ "$BOOTSTRAP_INSTALL_HOMEBREW" == "1" ]] || {
       warn "Homebrew is not installed and BOOTSTRAP_INSTALL_HOMEBREW=0"
       return 1
     }
@@ -306,7 +306,7 @@ brew_install_formulae() {
 
   for formula in "$@"; do
     if "$brew_cmd" list --formula "$formula" > /dev/null 2>&1; then
-      if [ "$BOOTSTRAP_BREW_UPGRADE" = "1" ]; then
+      if [[ "$BOOTSTRAP_BREW_UPGRADE" == "1" ]]; then
         outdated_output="$("$brew_cmd" outdated --quiet --formula "$formula" 2> /dev/null || true)"
         if [ -n "$outdated_output" ]; then
           msg "homebrew: upgrade $formula"
@@ -319,7 +319,7 @@ brew_install_formulae() {
     fi
   done
 
-  if [ "$BOOTSTRAP_BREW_CLEANUP" = "1" ]; then
+  if [[ "$BOOTSTRAP_BREW_CLEANUP" == "1" ]]; then
     "$brew_cmd" cleanup > /dev/null 2>&1 || warn "brew cleanup failed; continuing"
   fi
 
@@ -429,7 +429,7 @@ git_repo() {
       return 1
     fi
 
-    if [ "$BOOTSTRAP_GIT_UPDATE" = "1" ]; then
+    if [[ "$BOOTSTRAP_GIT_UPDATE" == "1" ]]; then
       retry_quiet git -C "$dest" pull --ff-only || return 1
     fi
     return 0
@@ -446,7 +446,7 @@ git_repo() {
 
 install_or_update_rustup() {
   local arch target tmpdir installer url
-  [ "$BOOTSTRAP_INSTALL_RUSTUP" = "1" ] || return 0
+  [[ "$BOOTSTRAP_INSTALL_RUSTUP" == "1" ]] || return 0
 
   export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
   export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
@@ -455,7 +455,7 @@ install_or_update_rustup() {
   if has rustup; then
     retry_quiet rustup toolchain install stable --profile minimal --no-update || return 1
     retry_quiet rustup default stable || return 1
-    if [ "$BOOTSTRAP_RUSTUP_UPDATE" = "1" ]; then
+    if [[ "$BOOTSTRAP_RUSTUP_UPDATE" == "1" ]]; then
       retry_quiet rustup update stable || return 1
     fi
   else
@@ -1121,7 +1121,7 @@ install_tpm() {
     fi
   fi
 
-  if [ "$BOOTSTRAP_TMUX_PLUGIN_UPDATE" = "1" ] && [ -x "$tpm_dir/bin/update_plugins" ]; then
+  if [[ "$BOOTSTRAP_TMUX_PLUGIN_UPDATE" == "1" && -x "$tpm_dir/bin/update_plugins" ]]; then
     TMUX_PLUGIN_MANAGER_PATH="$tmux_plugin_dir" bash "$tpm_dir/bin/update_plugins" all > /dev/null 2>&1
     update_rc=$?
     if [ "$update_rc" -ne 0 ]; then
@@ -1135,7 +1135,7 @@ install_tpm() {
 
 install_lazyvim_if_missing() {
   local nvim_dir marker_file tmpdir clonedir
-  [ "$BOOTSTRAP_INSTALL_LAZYVIM" = "1" ] || return 0
+  [[ "$BOOTSTRAP_INSTALL_LAZYVIM" == "1" ]] || return 0
 
   nvim_dir="$HOME/.config/nvim"
   marker_file="$nvim_dir/.macbook-bootstrap-managed"
@@ -1332,6 +1332,6 @@ main() {
   print_summary
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   main "$@"
 fi

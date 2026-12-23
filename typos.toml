@@ -5,6 +5,10 @@ locale = "en-us"
 # Flyline names these public style keys with British spelling.
 extend-ignore-re = ['\b(?:un)?recognised-command\b']
 
+[default.extend-words]
+# The workflow linter's name.
+arbitre = "arbitre"
+
 [files]
 extend-exclude = [
   ".git",

@@ -42,9 +42,9 @@ semantic suites, and locks together, so the profile lands on the new major
 with the same closed feedback loop. Evidence comes from Effect 4 alone: v3
 APIs, examples, and documentation describe a different runtime.
 
-The TypeScript pin follows its consumers: the Stryker Bun runner caps the
-compiler version it accepts, and `@effect/language-service` targets
-TypeScript 6. TypeScript 7 needs the separate `@effect/tsgo` language service.
+The TypeScript pin follows its consumers: `@effect/language-service` targets
+TypeScript 6, and TypeScript 7 needs the separate `@effect/tsgo` language
+service. The Stryker Bun runner accepts TypeScript 6, or 7.1 and later.
 `bun check` and the type-aware rules of `bun lint` use Bun's built-in
 TypeScript 7 checker, so the pinned compiler serves the language service, the
 Stryker runner, and the directive scanner. Upgrade the compiler when those

@@ -4,8 +4,8 @@ Copy `config.toml` to `.config/mise/config.toml`, `tasks/hygiene` to
 `.config/mise/tasks/hygiene`, and the selected `conf.d/*.toml` files to
 `.config/mise/conf.d/`.
 
-The copyable configuration requires mise `2026.11.1` or newer, the first
-release that reads the catalog fixtures' format 4 lockfiles. Generate a
+The copyable configuration requires mise `2026.11.15` or newer, the first
+release that reads the catalog fixtures' format 5 lockfiles. Generate a
 project lockfile with the mise release used in CI so that CI can read its
 format.
 

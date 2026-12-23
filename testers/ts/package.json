@@ -26,16 +26,16 @@
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
-    "@hughescr/stryker-bun-runner": "1.8.3",
+    "@hughescr/stryker-bun-runner": "1.9.0",
     "@stryker-mutator/core": "10.2.0",
     "@types/bun": "1.5.0",
     "eslint-plugin-regexp": "3.3.3",
     "fast-check": "5.0.1",
-    "knip": "6.56.2",
+    "knip": "6.57.0",
     "typescript": "6.0.3"
   },
   "overrides": {
-    "minimatch": "11.0.18",
+    "minimatch": "11.0.22",
     "qs": "6.17.2"
   }
 }

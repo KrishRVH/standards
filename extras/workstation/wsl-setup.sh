@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# Command substitutions stop at their first failure too.
+shopt -s inherit_errexit
 IFS=$'\n\t'
 
 # WSL/Ubuntu developer bootstrap (minimal output, idempotent where practical).
@@ -420,7 +422,7 @@ git_repo() {
       return 1
     fi
 
-    if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_GIT_UPDATE" = "1" ]]; then
+    if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_GIT_UPDATE" == "1" ]]; then
       retry_quiet run_with_timeout "$BOOTSTRAP_GIT_TIMEOUT" env GIT_TERMINAL_PROMPT=0 git -C "$dest" pull --ff-only
     fi
     return 0
@@ -644,7 +646,7 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" ]]; then
   msg "apt: update"
   apt_get update
 
-  if [[ "$BOOTSTRAP_APT_UPGRADE" = "1" ]]; then
+  if [[ "$BOOTSTRAP_APT_UPGRADE" == "1" ]]; then
     msg "apt: upgrade"
     apt_get upgrade
   fi
@@ -2684,7 +2686,7 @@ if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && -x "$TPM_DIR/bin/install_plugins" ]]
     warn "TPM plugin installation failed; open tmux and press Prefix + I after networking is available"
 fi
 
-if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_TMUX_PLUGIN_UPDATE" = "1" && -x "$TPM_DIR/bin/update_plugins" ]]; then
+if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_TMUX_PLUGIN_UPDATE" == "1" && -x "$TPM_DIR/bin/update_plugins" ]]; then
   run_with_timeout "$BOOTSTRAP_TMUX_PLUGIN_TIMEOUT" env TMUX_PLUGIN_MANAGER_PATH="$TMUX_PLUGIN_DIR" bash "$TPM_DIR/bin/update_plugins" all > /dev/null 2>&1 ||
     warn "TPM plugin update failed; open tmux and press Prefix + U after networking is available"
 fi
@@ -2694,7 +2696,7 @@ fi
 NVIM_DIR="$HOME/.config/nvim"
 NVIM_MARKER_FILE="$NVIM_DIR/.wsl-bootstrap-managed"
 
-if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_INSTALL_LAZYVIM" = "1" && ! -d "$NVIM_DIR" ]]; then
+if [[ "$BOOTSTRAP_CONFIGURE_ONLY" != "1" && "$BOOTSTRAP_INSTALL_LAZYVIM" == "1" && ! -d "$NVIM_DIR" ]]; then
   tmpdir="$(make_tmpdir)"
   clonedir="$tmpdir/nvim"
   retry run_with_timeout "$BOOTSTRAP_GIT_TIMEOUT" env GIT_TERMINAL_PROMPT=0 git clone --depth=1 --quiet https://github.com/LazyVim/starter "$clonedir"

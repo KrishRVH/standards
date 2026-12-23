@@ -1,5 +1,5 @@
 [tools]
-dotnet = "10.0.404"
+dotnet = "10.0.405"
 "dotnet:dotnet-stryker" = { version = "5.2.0", depends = "dotnet" }
 
 [tasks."csharp:restore"]

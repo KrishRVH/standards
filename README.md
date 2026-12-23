@@ -198,11 +198,11 @@ fixture gate, drift check, or aggregate gate a change needs, and how to add or
 change a profile. The rest of this section describes the machinery those rules
 rely on.
 
-The repository root requires mise `2026.11.1` or newer, the shared mise
-template's floor, which the fixtures' format 4 lockfiles set. The root gate
+The repository root requires mise `2026.11.15` or newer, the shared mise
+template's floor, which the fixtures' format 5 lockfiles set. The root gate
 runs every fixture, and mise does not enforce a fixture's own `min_version`
 when its tasks run from the monorepo root. The root `.config/mise/mise.lock`
-pins jactionlint, gitleaks, Python, and the root Markdown and Shell tools.
+pins arbitre, gitleaks, Python, and the root Markdown and Shell tools.
 `bun.lock` pins the Markdown JavaScript dependencies.
 
 A fixture gate, `mise run //<tester>:<task-prefix>:standards:check`, includes
@@ -228,8 +228,9 @@ files, and declared mirror files in sync, and runs the `hygiene` task against
 seeded clean and dirty trees. `scripts/check-ignore-contracts.py`
 exercises mutation-output ignore scope with Git's matcher.
 `scripts/check-profile-governance.mjs` fails if the catalog ships a root
-workflow. It lints the downstream workflow YAML with jactionlint's default
-profile, which adds security and policy rules to the correctness checks, honors
-no jactionlint ignore comment, and fails on a finding of any level. It then parses the downstream YAML to enforce the
-workflow, Code Owners, host-setting, and pull-request contracts. Fixture source
-and tests outside the declared mirrors stay small.
+workflow. It lints the downstream workflow YAML with arbitre's default profile,
+which adds security and policy rules to the correctness checks, honors no
+arbitre ignore comment, and fails on a finding of any level. It then parses the
+downstream YAML to enforce the workflow, Code Owners, host-setting, and
+pull-request contracts. Fixture source and tests outside the declared mirrors
+stay small.

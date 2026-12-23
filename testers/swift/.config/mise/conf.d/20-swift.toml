@@ -1,6 +1,6 @@
 [tools]
-swift = "6.4.3"
-"aqua:google/osv-scanner" = "2.7.1"
+swift = "6.4.4"
+"aqua:google/osv-scanner" = "2.8.1"
 
 [tasks."swift:lock"]
 description = "Resolve Swift dependencies after manifest changes"

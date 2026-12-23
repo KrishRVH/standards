@@ -69,7 +69,7 @@ func runTask(t *testing.T, project, task string, wantSuccess bool) {
 	if (err == nil) != wantSuccess {
 		t.Fatalf("%s: expected success=%t, got %v\n%s", task, wantSuccess, err, output)
 	}
-	if !wantSuccess && !strings.Contains(string(output), "source.go") {
-		t.Fatalf("%s failed without identifying source.go:\n%s", task, output)
+	if !wantSuccess && (!strings.Contains(string(output), "source.go") || !strings.Contains(string(output), "+var Value = 1")) {
+		t.Fatalf("%s failed without printing the diff of source.go:\n%s", task, output)
 	}
 }

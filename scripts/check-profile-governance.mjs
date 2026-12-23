@@ -55,9 +55,9 @@ function displayPath(path) {
   return relative(ROOT, path).replaceAll('\\', '/');
 }
 
-function jactionlintErrors(document, description) {
+function arbitreErrors(document, description) {
   const result = Bun.spawnSync({
-    cmd: ['jactionlint', '--profile', 'default', '--no-ignores', '--strict-exit', '-'],
+    cmd: ['arbitre', '--profile', 'default', '--no-ignores', '--strict-exit', '-'],
     stdin: new TextEncoder().encode(document),
     stderr: 'pipe',
     stdout: 'pipe',
@@ -69,15 +69,15 @@ function jactionlintErrors(document, description) {
   const diagnostic = result.stdout.toString().trim() || result.stderr.toString().trim();
   return [
     diagnostic === ''
-      ? `${description} failed jactionlint with exit code ${result.exitCode}`
-      : `${description} failed jactionlint:\n${diagnostic}`,
+      ? `${description} failed arbitre with exit code ${result.exitCode}`
+      : `${description} failed arbitre:\n${diagnostic}`,
   ];
 }
 
 function collectSteps(steps, location, errors) {
   const collected = [];
   // A YAML alias can reuse a parallel group or nest one inside itself, so each
-  // group is walked once; jactionlint rejects nested and recursive groups.
+  // group is walked once; arbitre rejects nested and recursive groups.
   const walked = new WeakSet();
   const groups = [steps];
   while (groups.length > 0) {
@@ -269,10 +269,10 @@ function workflowStructureErrors(document, description) {
 }
 
 function workflowContractErrors(document, description) {
-  // The contract checks run even when jactionlint fails, so its findings never
+  // The contract checks run even when arbitre fails, so its findings never
   // hide theirs.
   return [
-    ...jactionlintErrors(document, description),
+    ...arbitreErrors(document, description),
     ...workflowStructureErrors(document, description),
   ];
 }
@@ -415,22 +415,22 @@ jobs:
     errors.push(`governance parser rejected a secure workflow:\n${secureErrors.join('\n')}`);
   }
 
-  // The policy rules come only from jactionlint's default profile, and the
+  // The policy rules come only from arbitre's default profile, and the
   // checker applies no ignore comment.
   const withoutTimeout = secureWorkflow.replace('    timeout-minutes: 10\n', '');
   for (const [rule, fixture, failure] of [
     [
       '[missing-permissions]',
       secureWorkflow.replace('permissions:\n  contents: read\n', ''),
-      "does not enforce jactionlint's [missing-permissions] rule",
+      "does not enforce arbitre's [missing-permissions] rule",
     ],
-    ['[missing-timeout]', withoutTimeout, "does not enforce jactionlint's [missing-timeout] rule"],
+    ['[missing-timeout]', withoutTimeout, "does not enforce arbitre's [missing-timeout] rule"],
     [
       '[missing-timeout]',
-      withoutTimeout.replace('  quality:\n', '  quality: # jactionlint ignore=missing-timeout\n'),
-      'honored a jactionlint ignore comment',
+      withoutTimeout.replace('  quality:\n', '  quality: # arbitre ignore=missing-timeout\n'),
+      'honored an arbitre ignore comment',
     ],
-    // Bun.YAML keeps the last duplicate, so only jactionlint's rule catches it.
+    // Bun.YAML keeps the last duplicate, so only arbitre's rule catches it.
     [
       '[duplicate-key]',
       secureWorkflow.replace('  push:\n', '  push:\n  push:\n'),

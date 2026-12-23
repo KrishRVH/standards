@@ -8,11 +8,11 @@ setup() {
 @test "greets the default subject" {
   run "${PROJECT_ROOT}/scripts/project-name.sh"
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" = "Hello, world!" ]]
+  [[ "${output}" == "Hello, world!" ]]
 }
 
 @test "greets a supplied subject" {
   run "${PROJECT_ROOT}/scripts/project-name.sh" "standards"
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" = "Hello, standards!" ]]
+  [[ "${output}" == "Hello, standards!" ]]
 }

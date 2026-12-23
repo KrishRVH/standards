@@ -48,7 +48,7 @@ Template workflows (`Rust/.github/`, `TS/.github/`, `C#/.github/`,
 `Python/.github/`, `Swift/.github/`) ship automatic triggers for downstream
 copies only. GitHub runs workflows only from the root `.github/workflows/`, so
 they stay inert here. `scripts/check-profile-governance.mjs` lints them with
-jactionlint's default profile, then parses them. Each must run
+arbitre's default profile, then parses them. Each must run
 `mise run standards:check` in locked mode from one `quality` job, declare its
 triggers and pull-request cancellation, use hardened checkout and immutable
 action pins, and ship CODEOWNERS plus host-setting and pull-request guidance.

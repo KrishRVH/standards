@@ -62,7 +62,7 @@ setup() {
       ' -- "$MACBOOK_SETUP_SCRIPT" "$update" "$installed" "$workspace"
 
       [[ "$status" -eq 0 ]]
-      [[ "$output" = "installed=1 updates=${update}" ]]
+      [[ "$output" == "installed=1 updates=${update}" ]]
     done
   done
 }
@@ -97,7 +97,7 @@ BREW
 
     if [ "$allow" -eq 0 ]; then
       [[ "$status" -ne 0 ]]
-      [[ "$output" = *"ignoring it for standardization"* ]]
+      [[ "$output" == *"ignoring it for standardization"* ]]
       [[ ! -e "$fixture/calls-$allow" ]]
     else
       [[ "$status" -eq 0 ]]

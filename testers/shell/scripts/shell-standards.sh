@@ -23,8 +23,8 @@ project_files() {
       -o -name zig-out -o -name zig-pkg \
       -o -path '*/bin/Debug' -o -path '*/bin/Release' \) -prune \
       -o -type f -print0 | while IFS= read -r -d '' file; do
-      printf '%s\0' "${file#./}"
-    done
+        printf '%s\0' "${file#./}"
+      done
   fi
 }
 
@@ -151,10 +151,15 @@ run_tool() {
   local status=0 count=0
 
   while IFS= read -r -d '' file; do
-    dialect="$(dialect_for "${file}")"
+    dialect="$(
+      set -e
+      dialect_for "${file}"
+    )"
     case "${tool}:${dialect}" in
       shfmt:zsh | shellcheck:zsh | syntax:bats) continue ;;
       syntax:posix | shellcheck:posix) dialect="sh" ;;
+      # ShellCheck reads Bats files, including @test, as Bash.
+      shellcheck:bats) dialect="bash" ;;
       *) ;;
     esac
 
@@ -167,7 +172,7 @@ run_tool() {
         shellcheck -s "${dialect}" "${file}" || status=1
         ;;
       syntax)
-        if [ "${dialect}" = zsh ] && ! command -v zsh > /dev/null 2>&1; then
+        if [[ "${dialect}" == zsh ]] && ! command -v zsh > /dev/null 2>&1; then
           echo "${file}: zsh is required to syntax-check zsh scripts." >&2
           status=1
         else

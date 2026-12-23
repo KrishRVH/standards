@@ -16,13 +16,13 @@ The template starts strict. Relax Detekt rules, warning policy, or dependency
 verification when the copied baseline is broader than the project needs.
 
 This template pins Java 25 LTS, Gradle, and ktlint through mise; Gradle pins
-Kotlin 2.4 and Detekt 2. `kotlin:lint` runs typed `detektMain` and
+Kotlin 2.5 and Detekt 2. `kotlin:lint` runs typed `detektMain` and
 `detektTest` alongside main-source compilation. The gate runs the lint and test
 graphs in one `gradle --no-daemon` build, so Gradle configures the project once
 and leaves no daemon behind.
 
 Detekt is pinned to a 2.0 alpha because that line is tested against JDK 25 and
-Kotlin 2.4.
+Kotlin 2.5.
 
 Generate and commit `gradle.lockfile` and
 `gradle/verification-metadata.xml` after copying; `kotlin:standards:check`

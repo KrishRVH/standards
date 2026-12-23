@@ -14,7 +14,7 @@ setup() {
     for name in "${names[@]}"; do
       mkdir -p "${workspace}/${mode}/scripts"
       printf '#!/usr/bin/env bash\nif\n' > "${workspace}/${mode}/scripts/${name}"
-      if [ "${mode}" = git ]; then
+      if [[ "${mode}" == git ]]; then
         git init --quiet "${workspace}/${mode}"
         git -C "${workspace}/${mode}" add .
       fi
@@ -134,7 +134,7 @@ SCRIPT
     "${workspace}" "${PROJECT_ROOT}/scripts/shell-standards.sh"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" = "No shfmt-compatible shell files found." ]]
+  [[ "${output}" == "No shfmt-compatible shell files found." ]]
 }
 
 @test "ignores shell files in nested generated directories outside Git" {
@@ -160,7 +160,7 @@ SCRIPT
     "${workspace}/project" "${PROJECT_ROOT}/scripts/shell-standards.sh"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" = "No standalone shell scripts found for syntax checks." ]]
+  [[ "${output}" == "No standalone shell scripts found for syntax checks." ]]
 }
 
 @test "skips extensionless symlinks without regular file targets" {
